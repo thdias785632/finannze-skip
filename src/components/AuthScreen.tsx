@@ -197,9 +197,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                     className="w-full h-11 pl-9 pr-3.5 rounded-xl border border-[#D9CDEB] bg-white text-[#1F1438] text-sm focus:outline-none focus:border-[#6639A6] focus:ring-2 focus:ring-[#6639A6]/15 transition"
                   />
                 </div>
-                <p className="text-[11px] text-[#6B7280] mt-1">
-                  Usaremos para vincular seus lançamentos pelo WhatsApp (Prata) e seu contato.
-                </p>
               </div>
             )}
 
@@ -309,10 +306,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                   </div>
                 ))}
               </div>
-              <p className="text-[10px] text-[#6B7280] mt-2.5 text-center leading-relaxed">
-                Ativação dos planos Bronze e Ouro feita pelo administrador — sem cobrança automática
-                no app. O plano Prata (WhatsApp) chega em breve.
-              </p>
             </div>
           )}
         </div>
