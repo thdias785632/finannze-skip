@@ -39,7 +39,7 @@
  */
 
 console.log(
-  '[whatsapp_webhook] arquivo carregado — build v7 (descrição capitalizada: primeira letra maiúscula)',
+  '[whatsapp_webhook] arquivo carregado — build v8 (escalar/escalonar/escalate, dúvida roteada ao suporte, WhatsApp do dono com sucesso/falha real)',
 )
 
 routerAdd('GET', '/backend/v1/whatsapp/webhook', (c) => {
@@ -307,16 +307,18 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
 
   /**
    * PARECE DÚVIDA/PEDIDO? (não lançamento): pergunta sobre o app, saldos,
-   * planos, pedido de atendente etc. "atendente|humano|suporte" é sinal FORTE;
-   * os demais sinais só valem em mensagens SEM número de valor (uma despesa
-   * nunca é "comprei um queijo minas" por causa da palavra "quanto").
+   * planos, pedido de atendente, resumo de gastos etc. "atendente|humano|
+   * suporte" é sinal FORTE; os demais sinais só valem em mensagens SEM número
+   * de valor (uma despesa nunca é "gastei 50 no uber" por causa da palavra
+   * "quanto"). Rede de apoio: se escapar daqui, o agente de lançamentos diz
+   * que não é lançamento e o hook ROTEIA a mensagem para o agente de suporte.
    */
   function pareceDuvida(texto) {
     const t = semAcento(String(texto || '').toLowerCase())
     if (!t) return false
     // Sinal forte, com ou sem valor na mensagem.
     if (
-      /atendente|humano|pessoa real|falar com alguem|suporte|cancelar (minha )?assinatura|cancelar (o )?plano/.test(
+      /atendente|humano|pessoa real|falar com alguem|falar com atendente|suporte|cancelar (minha )?assinatura|cancelar (o )?plano/.test(
         t,
       )
     ) {
@@ -325,7 +327,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
     // Sem número = improvável ser lançamento; aí palavras de dúvida bastam.
     if (!/\d/.test(t)) {
       if (
-        /\bduvida|\bdavid\b|como (funciona|faco|faco para|posso)|onde (vejo|acho|esta)|o que e|quanto (gastei|passei)|nao consigo|nao funciona|erro|problema|ajuda\b/.test(
+        /\bduvidas?\b|\bdavid\b|consegue|conseguir|pode me (dizer|dar|falar|ajudar|explicar)|voce (pode|consegue|sabe)|poderia|resumo|resumir|como (funciona|faco|faco para|posso|adiciono|registro|cadastro|vejo)|onde (vejo|acho|esta|encontro)|o que e|o que faz|que e\b|quanto (gastei|passei|tenho|recebi)|meus gastos|minhas (despesas|receitas|entradas|saidas)|nao consigo|nao funciona|deu erro|deu ruim|erro|problema|bug|ajuda\b|explica(r)?\b|significa|para que serve|pra que serve|tem como|posso\b|planos?\b|preciso pagar|cobre|preco|valor do plano/.test(
           t,
         )
       ) {
@@ -428,7 +430,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
   /**
    * Chama o agente nativo Skip Cloud ('whatsapp-lancamentos') e devolve a
    * intenção normalizada {valor, tipo, descricao_limpa, categoria_nome,
-   * cartao_nome, parcelas, recorrente} ou {erro} quando não é um lançamento.
+   * cartao_nome, parcelas, recorrente} ou {erro} quando não é um lançamento
+   * ('nao_lancamento'/'sem_valor' — o chamador ROTEIA a mensagem para o agente
+   * de suporte, para o cliente nunca ler "não consegui identificar o valor").
    * As listas de cartões E de categorias vão no prompt ("cartoes_disponiveis" e
    * "categorias_disponiveis") — o agente escolhe entre nomes EXISTENTES, e o
    * hook revalida no banco antes de gravar. Erros de runtime/config são
@@ -730,7 +734,13 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
     }
   }
 
-  /** Resposta de confirmação ao usuário no WhatsApp — best-effort. */
+  /**
+   * Resposta no WhatsApp via Graph API. Devolve TRUE quando a Meta aceitou o
+   * envio (HTTP 2xx) e FALSE em qualquer falha (sem config, erro de rede,
+   * erro da Graph API) — o chamador usa isso para decidir a 2ª via (e-mail).
+   * $http.send devolve { statusCode, headers, body (bytes), json, raw } —
+   * não existe campo "status" genérico na JSVM do PocketBase.
+   */
   function responderWhatsApp(numero, texto) {
     const token = (function lerSecret(nome) {
       try {
@@ -756,7 +766,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
       console.log(
         '[whatsapp_webhook] WHATSAPP_TOKEN/WHATSAPP_PHONE_NUMBER_ID ausentes — pulo resposta',
       )
-      return
+      return false
     }
     try {
       const resp = $http.send({
@@ -779,6 +789,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
       const statusCode = typeof resp.statusCode === 'number' ? resp.statusCode : 0
       if (statusCode >= 200 && statusCode < 300) {
         console.log('[whatsapp_webhook] resposta enviada para', numero)
+        return true
       } else {
         // Corpo da Graph API contém o erro real da Meta: error.code, error.message,
         // error.error_data.details, error.subcode etc.
@@ -809,12 +820,14 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
           '— corpo da Graph API:',
           corpo,
         )
+        return false
       }
     } catch (err) {
       console.error(
         '[whatsapp_webhook] erro ao responder no WhatsApp:',
         (err && err.message) || err,
       )
+      return false
     }
   }
 
@@ -988,28 +1001,62 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
             'Mensagem do cliente pelo WhatsApp: ' +
             JSON.stringify(msg.texto) +
             '\nResponda em português, curto (o WhatsApp não formata markdown). ' +
-            'Se NÃO souber ou for algo que exige atenção humana, responda SOMENTE com JSON ' +
-            '{"escalonar":true,"motivo":"..."} — nesse caso a conversa vira um atendimento humano.',
+            'Se NÃO souber ou for algo que exige atenção humana (pedido de atendente, ' +
+            'cancelamento, problema técnico, reclamação), responda SOMENTE com JSON ' +
+            '{"escalar":true,"resumo":"...","resposta":"texto curto e empático ao cliente"} ' +
+            '— nesse caso a conversa vira um atendimento humano. ' +
+            'Nos demais casos responda com TEXTO puro, nunca com JSON.',
         })
         resposta = String((result && result.content) || '')
       } catch (err) {
         console.error('[whatsapp_webhook] agente de suporte falhou:', (err && err.message) || err)
       }
 
-      // Escalonamento: JSON {escalonar:true,motivo} (puro ou embutido no texto).
+      // Escalonamento: o agente usa {"escalar":true,...} (grafia real observada
+      // em produção), mas aceito também "escalonar" e "escalate" — e o texto
+      // ao cliente pode vir em "resposta", "reply", "response" ou
+      // "mensagem_ao_cliente". JSON puro ou embutido no texto.
       try {
         const ini = resposta.indexOf('{')
         const fim = resposta.lastIndexOf('}')
         if (ini !== -1 && fim > ini) {
           const parsed = JSON.parse(resposta.substring(ini, fim + 1))
-          if (parsed && (parsed.escalonar === true || parsed.escalate === true)) {
-            escalonar = true
-            motivo = String(parsed.motivo || parsed.reason || '')
-            resposta = String(parsed.mensagem_ao_cliente || '')
+          if (parsed && typeof parsed === 'object') {
+            const querEscalonar =
+              parsed.escalar === true ||
+              parsed.escalar === 'true' ||
+              parsed.escalonar === true ||
+              parsed.escalonar === 'true' ||
+              parsed.escalate === true ||
+              parsed.escalate === 'true'
+            if (querEscalonar) {
+              escalonar = true
+              motivo = String(parsed.motivo || parsed.reason || parsed.resumo || '').trim()
+            }
+            // O texto AO CLIENTE nunca é o JSON cru: leio o campo de resposta
+            // em qualquer grafia; sem nenhum campo de texto, o vazio cai no
+            // fallback de texto fixo logo abaixo.
+            resposta = String(
+              parsed.resposta ||
+                parsed.reply ||
+                parsed.response ||
+                parsed.mensagem_ao_cliente ||
+                '',
+            ).trim()
           }
         }
       } catch (_) {
         /* resposta normal de texto */
+      }
+
+      // Última defesa: qualquer JSON que tenha sobrado no texto é trocado por
+      // vazio (o fallback abaixo responde texto natural e escala).
+      if (/^\s*\{[\s\S]*\}\s*$/.test(resposta)) {
+        console.error(
+          '[whatsapp_webhook] resposta do suporte ainda é JSON — troco por texto fixo:',
+          resposta.substring(0, 200),
+        )
+        resposta = ''
       }
 
       // enum de whatsapp_mensagens não tem 'escalonada'/'duvida': a mensagem
@@ -1019,8 +1066,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
 
       if (!resposta) {
         resposta =
-          'Não consegui responder agora, mas vou passar sua dúvida para o time. ' +
-          'Alguém do suporte te responde por aqui mesmo, ok?'
+          'Registrei seu pedido! Um atendente humano vai te responder pelo próprio app em breve 💜'
         escalonar = true
         motivo = motivo || 'Agente de IA sem resposta'
       }
@@ -1111,13 +1157,14 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
      */
     function processarNovaMensagem(usuario, msg, interpretado) {
       if (!interpretado) {
-        console.log('[whatsapp_webhook] sem valor no texto, registro como ignorada:', msg.texto)
-        registrarMensagem(msg, usuario.id, 'ignorada', '')
-        responderWhatsApp(
-          msg.from,
-          '🤔 Não consegui identificar o valor. Tente algo como: "gastei 50 no uber" ou "recebi 1000 de salário".',
+        console.log(
+          '[whatsapp_webhook] agente disse que não é lançamento — roteio para o suporte:',
+          msg.texto,
         )
-        return c.json(200, { received: true, interpretada: false })
+        // O agente de lançamentos disse que NÃO é lançamento: roteio para o
+        // agente de suporte — o cliente nunca deve ler a mensagem inútil
+        // "não consegui identificar o valor" para uma dúvida.
+        return tratarDuvida(usuario, msg)
       }
 
       // Entrada vs. saída ambígua: PERGUNTO antes de gravar.
