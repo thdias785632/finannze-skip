@@ -1,0 +1,481 @@
+/**
+ * CSS da landing pública do Quitafy ('/').
+ * Identidade roxa (#F6F3FB de fundo, roxo da marca #6639A6 em destaque),
+ * estética editorial mobile-first inspirada em pcmp.jp.
+ *
+ * Todas as animações usam só transform/opacity (60fps) e ficam atrás de
+ * @media (prefers-reduced-motion: no-preference): sem suporte ou com movimento
+ * reduzido, o conteúdo aparece direto no estado final.
+ */
+
+.lp {
+  background: #f6f3fb;
+  color: #1f1235;
+  overflow-x: hidden;
+  min-height: 100dvh;
+}
+
+/* ---------- Hero ---------- */
+
+.lp-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 92svh;
+  padding: 5.5rem 1.25rem 3rem;
+}
+
+/* Halo roxo difuso atrás do hero (decorativo) */
+.lp-hero-glow {
+  position: absolute;
+  top: -18%;
+  left: 50%;
+  width: 42rem;
+  height: 28rem;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(102, 57, 166, 0.22), transparent 70%);
+  filter: blur(48px);
+  pointer-events: none;
+}
+
+.lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #6639a6;
+}
+
+.lp-eyebrow::before {
+  content: '';
+  width: 2rem;
+  height: 1px;
+  background: #6639a6;
+}
+
+.lp-title {
+  margin-top: 1rem;
+  font-size: clamp(3rem, 16vw, 7rem);
+  font-weight: 900;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+/* Letra a letra no load (como pcmp.jp) */
+.lp-letra {
+  display: inline-block;
+  white-space: pre;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-letra {
+    opacity: 0;
+    transform: translateY(0.9em) rotate(4deg);
+    animation: lp-letra-sobe 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation-delay: var(--letra-delay, 0ms);
+  }
+
+  @keyframes lp-letra-sobe {
+    to {
+      opacity: 1;
+      transform: translateY(0) rotate(0deg);
+    }
+  }
+}
+
+.lp-destaque {
+  color: #6639a6;
+  font-style: italic;
+}
+
+.lp-subtitulo {
+  margin-top: 1.25rem;
+  max-width: 34rem;
+  font-size: 1rem;
+  line-height: 1.7;
+  color: #4b3a68;
+}
+
+.lp-cta-linha {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+/* CTA principal com microinteração (hover/press) */
+.lp-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #6639a6;
+  color: #fff;
+  padding: 1rem 1.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.2s ease-out,
+    background-color 0.2s ease-out;
+}
+
+.lp-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.25) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.6s ease-out;
+}
+
+.lp-cta:hover {
+  background: #552c8d;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px rgba(102, 57, 166, 0.35);
+}
+
+.lp-cta:hover::after {
+  transform: translateX(120%);
+}
+
+.lp-cta:active {
+  transform: translateY(0) scale(0.98);
+  box-shadow: 0 4px 14px rgba(102, 57, 166, 0.25);
+}
+
+.lp-cta:focus-visible {
+  outline: 2px solid #6639a6;
+  outline-offset: 3px;
+}
+
+.lp-cta-ghost {
+  background: transparent;
+  color: #1f1235;
+  border: 1.5px solid rgba(31, 18, 53, 0.2);
+}
+
+.lp-cta-ghost:hover {
+  background: rgba(102, 57, 166, 0.08);
+  color: #4a247a;
+  border-color: #6639a6;
+  box-shadow: none;
+}
+
+/* Frases que passam (rolagem ligada ao scroll, mobile: transform only) */
+.lp-marquee {
+  margin-top: 3rem;
+  overflow: hidden;
+  border-top: 1px solid rgba(31, 18, 53, 0.1);
+  border-bottom: 1px solid rgba(31, 18, 53, 0.1);
+  padding: 0.875rem 0;
+}
+
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 2.5rem;
+  animation: lp-passa 22s linear infinite;
+}
+
+@keyframes lp-passa {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.lp-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(31, 18, 53, 0.45);
+  white-space: nowrap;
+}
+
+.lp-marquee-item::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #6639a6;
+}
+
+/* ---------- Seções numeradas (01/02/03/04) ---------- */
+
+.lp-secao {
+  padding: 4.5rem 1.25rem;
+  max-width: 64rem;
+  margin: 0 auto;
+}
+
+.lp-secao-cabecalho {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  border-top: 1px solid rgba(31, 18, 53, 0.12);
+  padding-top: 1.5rem;
+}
+
+.lp-numero {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #6639a6;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-secao-titulo {
+  font-size: clamp(2rem, 8.5vw, 3.5rem);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.lp-secao-texto {
+  margin-top: 1.25rem;
+  max-width: 30rem;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  color: #4b3a68;
+}
+
+/* Cartões flutuantes de mock de tela (decorativos, só transform) */
+.lp-mock {
+  margin-top: 2.5rem;
+  display: grid;
+  gap: 0.875rem;
+}
+
+.lp-card-mock {
+  border-radius: 1.25rem;
+  border: 1px solid rgba(102, 57, 166, 0.14);
+  background: #fff;
+  padding: 1.125rem 1.25rem;
+  box-shadow: 0 16px 40px rgba(74, 36, 122, 0.08);
+}
+
+.lp-card-mock-strong {
+  background: linear-gradient(135deg, #7c3aed, #6639a6);
+  border: none;
+  color: #fff;
+}
+
+.lp-mock-rotulo {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.lp-mock-valor {
+  margin-top: 0.25rem;
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-mock-linha {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+}
+
+.lp-mock-linha strong {
+  font-weight: 700;
+}
+
+.lp-mock-tag {
+  border-radius: 9999px;
+  background: rgba(102, 57, 166, 0.1);
+  color: #4a247a;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.lp-card-mock-strong .lp-mock-tag {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+/* ---------- Planos ---------- */
+
+.lp-planos-grid {
+  margin-top: 2.5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.lp-plano {
+  position: relative;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(102, 57, 166, 0.16);
+  background: #fff;
+  padding: 1.5rem 1.375rem;
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.lp-plano:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 48px rgba(74, 36, 122, 0.14);
+}
+
+.lp-plano-destaque {
+  border: 2px solid #6639a6;
+  box-shadow: 0 18px 44px rgba(102, 57, 166, 0.18);
+}
+
+.lp-plano-selo {
+  position: absolute;
+  top: -0.75rem;
+  right: 1.25rem;
+  border-radius: 9999px;
+  background: #6639a6;
+  color: #fff;
+  padding: 0.3125rem 0.75rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lp-plano-nome {
+  font-size: 1.25rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.lp-plano-preco {
+  margin-top: 0.5rem;
+  font-size: 2rem;
+  font-weight: 900;
+  color: #4a247a;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-plano-preco small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #6b6280;
+}
+
+.lp-plano-lista {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+
+.lp-plano-lista li {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #4b3a68;
+}
+
+.lp-plano-lista li::before {
+  content: '—';
+  color: #6639a6;
+  font-weight: 800;
+}
+
+.lp-plano-cta {
+  margin-top: 1.25rem;
+  width: 100%;
+}
+
+/* ---------- Reveal por scroll (IntersectionObserver adiciona .lp-visivel) ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-reveal {
+    opacity: 0;
+    transform: translateY(2rem);
+    transition:
+      opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+
+  .lp-reveal.lp-visivel {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- Rodapé ---------- */
+
+.lp-rodape {
+  border-top: 1px solid rgba(31, 18, 53, 0.1);
+  padding: 2.5rem 1.25rem 3rem;
+  text-align: center;
+}
+
+.lp-rodape-nome {
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.lp-rodape-contato {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  color: #4b3a68;
+}
+
+.lp-rodape-contato a {
+  color: #6639a6;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lp-rodape-fino {
+  margin-top: 1.5rem;
+  font-size: 0.6875rem;
+  color: #8a80a0;
+}
+
+/* ---------- Respeito a movimento reduzido (backstop para o marquee/JS) ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-marquee-track {
+    animation: none;
+  }
+
+  .lp-letra,
+  .lp-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

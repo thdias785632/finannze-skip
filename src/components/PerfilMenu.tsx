@@ -125,6 +125,8 @@ export function PerfilMenu() {
             onSelect={() => {
               alternar(false)
               logout()
+              // Deslogado cai em /auth (tela de login), não na landing.
+              navigate('/auth', { replace: true })
             }}
           >
             <LogOut className="mr-2 h-4 w-4" /> Sair

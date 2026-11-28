@@ -16,7 +16,7 @@ function instalarManifesto() {
     short_name: 'Quitafy',
     description: 'Controle de finanças pessoais',
     lang: 'pt-BR',
-    start_url: `${origem}/`,
+    start_url: `${origem}/auth`,
     scope: `${origem}/`,
     id: `${origem}/`,
     display: 'standalone',

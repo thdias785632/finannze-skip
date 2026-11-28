@@ -1,7 +1,6 @@
 import React from 'react'
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
-import { AuthScreen } from '@/components/AuthScreen'
 import { LogoLoader } from '@/components/LogoLoader'
 
 export const ProtectedRoute: React.FC = () => {
@@ -16,7 +15,7 @@ export const ProtectedRoute: React.FC = () => {
   }
 
   if (!user) {
-    return <AuthScreen />
+    return <Navigate to="/auth" replace />
   }
 
   return <Outlet />

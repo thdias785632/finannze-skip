@@ -15,7 +15,8 @@ import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { AdminLayout } from '@/components/AdminNav'
 import ScrollToTop from '@/components/ScrollToTop'
 
-import Index from './pages/Index'
+import Landing from './pages/Landing'
+import Auth from './pages/Auth'
 import { DashboardPage } from './pages/Dashboard'
 import { NewTransactionPage } from './pages/NewTransaction'
 import { EditarTransacaoPage } from './pages/EditarTransacao'
@@ -41,7 +42,8 @@ function TituloDasRotas() {
 
   useEffect(() => {
     const titulos: Record<string, string> = {
-      '/': 'Início',
+      '/': 'Controle financeiro no celular',
+      '/auth': 'Entrar',
       '/dashboard': 'Resumo',
       '/nova-transacao': 'Nova transação',
       '/transacao': 'Editar transação',
@@ -109,7 +111,9 @@ function App() {
           <ScrollToTop />
           <Toaster />
           <Routes>
-            <Route path="/" element={<Index />} />
+            {/* '/' = landing pública (ponto de entrada de anúncios); '/auth' = login/cadastro */}
+            <Route path="/" element={<Landing />} />
+            <Route path="/auth" element={<Auth />} />
             <Route element={<ProtectedRoute />}>
               {/* --- Painel admin (interface separada, sem nada de cliente) --- */}
               <Route element={<AdminRoute />}>

@@ -1,8 +1,8 @@
 /* Service worker do Quitafy: cache offline do shell e dos assets.
  * Nova versão: instala e assume o controle imediatamente; a página recarrega
  * (ver src/lib/pwa.ts), então o usuário recebe a versão publicada. */
-const CACHE = 'quitafy-cache-v4'
-const SHELL = ['/']
+const CACHE = 'quitafy-cache-v5'
+const SHELL = ['/auth']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE).then((cache) => cache.put('/', copia))
           return response
         })
-        .catch(() => caches.match('/').then((r) => r || Response.error())),
+        .catch(() => caches.match('/auth').then((r) => r || Response.error())),
     )
     return
   }

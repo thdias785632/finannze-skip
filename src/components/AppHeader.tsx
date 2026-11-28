@@ -24,7 +24,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ title = 'QuitaFy' }) => {
     <header className="sticky top-0 z-30 bg-[#6639A6] text-white px-4 py-3 shadow-[0_4px_20px_rgba(102,57,166,0.25)]">
       <div className="max-w-3xl mx-auto flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Link to="/" className="flex items-center gap-2 focus:outline-none">
+          <Link to="/dashboard" className="flex items-center gap-2 focus:outline-none">
             <img src={appIcon} alt="" width={28} height={28} className="w-7 h-7 rounded-lg" />
             <span className="font-appname text-xl leading-none text-white drop-shadow-xs pb-0.5">
               QuitaFy
