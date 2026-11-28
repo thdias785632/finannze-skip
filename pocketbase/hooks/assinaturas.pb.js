@@ -92,6 +92,7 @@ routerAdd('GET', '/backend/v1/assinatura', (c) => {
             : fim.string()
           : null,
       subscriptionId: sub,
+      planoDesejado: rec.getString('stripe_plano_desejado') || '',
       inicio: inicio,
       arrependimento: {
         dentro: prazo.dentro,
@@ -255,7 +256,54 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
       }
     })
 
-    // --- vencidos: canceling com período passado → cai para basico
+    // --- vencidos: canceling com período passado → renova o plano desejado
+    // (downgrade agendado) ou cai para basico
+    function renovarPlano(recUser, plano) {
+      const PRECOS_CENTAVOS = { bronze: 999, prata: 1499, ouro: 1999 }
+      const NOMES = { bronze: 'Quitafy Bronze', prata: 'Quitafy Prata', ouro: 'Quitafy Ouro' }
+      const lista = conector('STRIPE_LIST_PRODUCTS', { limit: 100 })
+      const produto = itens(lista).find(function (p) {
+        return p.metadata && p.metadata.plano === plano && p.metadata.app === 'quitafy'
+      })
+      if (!produto) throw new Error('Produto ' + plano + ' não encontrado na Stripe')
+      const precos = itens(
+        conector('STRIPE_LIST_PRICES', { product: produto.id, active: true, limit: 100 }),
+      )
+      const preco = precos.find(function (pr) {
+        return (
+          pr.active &&
+          pr.currency === 'brl' &&
+          pr.unit_amount === PRECOS_CENTAVOS[plano] &&
+          pr.recurring &&
+          pr.recurring.interval === 'month'
+        )
+      })
+      if (!preco) throw new Error('Price de ' + NOMES[plano] + ' não encontrado na Stripe')
+      // assinatura nova no mesmo customer, cobrada off-session no cartão salvo
+      const nova = conector('STRIPE_CREATE_SUBSCRIPTION', {
+        customer: recUser.getString('stripe_customer_id'),
+        items: [{ price: preco.id, quantity: 1 }],
+        payment_behavior: 'error_if_incomplete',
+        metadata: { app: 'quitafy', user_id: recUser.id, plano: plano },
+      })
+      if (!nova || !nova.id) throw new Error('Stripe não criou a assinatura de renovação')
+      recUser.set('stripe_subscription_id', nova.id)
+      recUser.set('stripe_status', 'active')
+      recUser.set('stripe_plano', plano)
+      recUser.set('plan', plano)
+      recUser.set('stripe_cancelar', false)
+      recUser.set('stripe_plano_desejado', '')
+      if (nova.current_period_end) {
+        recUser.set('stripe_periodo_fim', new Date(nova.current_period_end * 1000).toISOString())
+      }
+      if (nova.items && nova.items.data && nova.items.data[0] && nova.items.data[0].price) {
+        const priceId = nova.items.data[0].price.id || nova.items.data[0].price
+        if (priceId) recUser.set('stripe_ultimo_price', priceId)
+      }
+      $app.save(recUser)
+      console.log('[assinaturas] renovação pós-downgrade: usuário ' + recUser.id + ' → ' + plano)
+    }
+
     const vencidos = $app.findRecordsByFilter(
       'users',
       "plan != 'basico' && stripe_status = 'canceling' && stripe_periodo_fim != '' && stripe_periodo_fim < @agora",
@@ -281,9 +329,22 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
             return
           }
         }
+        const desejado = rec.getString('stripe_plano_desejado') || ''
+        if (desejado && desejado !== 'basico') {
+          try {
+            renovarPlano(rec, desejado)
+            return
+          } catch (eRen) {
+            console.error(
+              '[assinaturas] renovação pós-downgrade falhou p/ ' + rec.id + ':',
+              (eRen && eRen.message) || eRen,
+            )
+          }
+        }
         rec.set('plan', 'basico')
         rec.set('stripe_status', 'canceled')
         rec.set('stripe_cancelar', false)
+        rec.set('stripe_plano_desejado', '')
         $app.save(rec)
         console.log('[assinaturas] período vencido: usuário ' + rec.id + ' caiu para basico')
       } catch (e) {
@@ -395,9 +456,9 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
     const email = typeof auth.email === 'function' ? auth.email() : auth.email
     if (!email) return c.json(400, { error: 'Usuário sem e-mail' })
 
-    // Assinatura Stripe JÁ ATIVA? (o id local é conferido na Stripe: pode ter
-    // sido cancelada de fora) — o preço atual vem do registro (gravado na
-    // ativação e em cada mudança), sem depender do catálogo.
+    const rec = $app.findRecordById('users', auth.id)
+    const ORDEM = ['basico', 'bronze', 'prata', 'ouro']
+    const planoAtual = rec.getString('stripe_plano') || 'basico'
     const subIdLocal = rec.getString('stripe_subscription_id') || ''
     const statusLocal = rec.getString('stripe_status') || ''
     const customerId = clienteStripe(email, auth.getString('name'))
@@ -416,11 +477,13 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
         subAtiva = null
       }
     }
-    const subViva =
-      subAtiva && subAtiva.status === 'active' && !subAtiva.cancel_at_period_end ? subAtiva : null
+    const subViva = subAtiva && subAtiva.status === 'active' ? subAtiva : null
+    const planoAssinadoAtivo = !!subViva
 
-    // ---- UPGRADE: atualiza A ASSINATURA EXISTENTE (nunca uma segunda) ----
-    if (subViva) {
+    // ---- UPGRADE: atualiza O ITEM da assinatura EXISTENTE (nunca uma segunda
+    // assinatura) com proration — a Stripe cobra a diferença proporcional ----
+    if (planoAssinadoAtivo && ORDEM.indexOf(plano) > ORDEM.indexOf(planoAtual)) {
+      const priceId = precoDoPlano(plano)
       // item de assinatura: só pode trocar de plano quando há EXATAMENTE 1
       // (mais de um item = assinatura legado/malformada: negamos, sem risco de
       // apagar cobrança); o item certo também é reconhecido pelo price atual
@@ -447,25 +510,33 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
         return c.json(200, { modo: 'igual', plano: plano, url: '', sessionId: '' })
       }
 
+      // o upgrade cancela um downgrade agendado: a renovação volta a ser ativa
+      if (subViva.cancel_at_period_end) {
+        conector('STRIPE_POST_V1_SUBSCRIPTIONS_LIST_SUBSCRIPTIONS', {
+          subscription_id: subViva.id,
+          cancel_at_period_end: false,
+        })
+      }
+
       // proration: a Stripe cobra a DIFERENÇA proporcional ao ciclo restante
-      // (debita o upgrade agora). payment_behavior='pending_if_incomplete'
-      // garante que a cobrança só vira fatura se o cartão conseguir pagar.
-      const atualizada = conector('STRIPE_UPDATE_CUSTOMER_SUBSCRIPTION', {
+      // (debita o upgrade agora) na MESMA assinatura — sem dupla cobrança
+      const atualizada = conector('STRIPE_POST_CUSTOMERS_CUSTOMER_SUBS_SUB_EXPOSED_ID', {
         customer: customerId,
         subscription_exposed_id: subViva.id,
         items: [{ id: item.id, price: priceId }],
         proration_behavior: 'always_invoice',
-        payment_behavior: 'pending_if_incomplete',
-        metadata: { user_id: auth.id, app: 'quitafy' },
       })
 
       // histórico p/ o arrependimento DA MUDANÇA (prazo de 7 dias da troca)
-      const anterior = rec.getString('stripe_plano') || planoAtual
+      const anterior = planoAtual
       rec.set('stripe_plano_anterior', anterior)
       rec.set('stripe_mudanca_em', new Date().toISOString())
+      rec.set('stripe_plano_desejado', '')
       rec.set('stripe_plano', plano)
       rec.set('plan', plano)
       rec.set('stripe_ultimo_price', priceId)
+      rec.set('stripe_status', 'active')
+      rec.set('stripe_cancelar', false)
       const novoFim =
         atualizada && atualizada.current_period_end
           ? new Date(atualizada.current_period_end * 1000).toISOString()
@@ -487,56 +558,25 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
       return c.json(200, { modo: 'upgrade', plano: plano, url: '', sessionId: subViva.id })
     }
 
-    // ---- DOWNGRADE (ou plano igual fora da sub viva): agendado p/ o FIM DO
-    // CICLO — nada é cobrado na hora; o cliente não perde o que pagou ----
-    if (ORDEM.indexOf(plano) <= ORDEM.indexOf(planoAtual) && planoAssinadoAtivo) {
-      const sessaoDg = conector('STRIPE_CREATE_CHECKOUT_SESSION', {
-        mode: 'subscription',
-        customer: customerId,
-        line_items: [{ price: priceId, quantity: 1 }],
-        client_reference_id: auth.id,
-        metadata: { user_id: auth.id, plano: plano, app: 'quitafy' },
-        subscription_data: {
-          metadata: {
-            user_id: auth.id,
-            plano: plano,
-            app: 'quitafy',
-            trocar_de: planoAtual,
-            aplicar_no_fim: '1',
-          },
-        },
-        success_url: base + '/planos?checkout=ok&session_id={CHECKOUT_SESSION_ID}',
-        cancel_url: base + '/planos?checkout=cancelado',
-      })
-      if (!sessaoDg || !sessaoDg.url) throw new Error('Stripe não devolveu a URL de checkout')
-
-      // agenda a parada da renovação do plano atual (vale até o fim do período
-      // pago; se o downgrade não for concluído lá, o cron ativa o plano pago)
-      if (subIdLocal && (statusLocal === 'active' || statusLocal === 'canceling')) {
-        try {
-          conector('STRIPE_UPDATE_SUBSCRIPTION', {
-            subscription_id: subIdLocal,
-            cancel_at_period_end: true,
-          })
-          rec.set('stripe_status', 'canceling')
-          rec.set('stripe_cancelar', true)
-        } catch (eAgenda) {
-          console.error(
-            '[assinaturas] downgrade: falha ao agendar fim de ' + subIdLocal + ':',
-            (eAgenda && eAgenda.message) || eAgenda,
-          )
-        }
+    // ---- DOWNGRADE (plano inferior ou igual) com assinatura ativa: agendado
+    // p/ o FIM DO CICLO — nada é cobrado na hora; o cron de assinaturas renova
+    // na Stripe com o novo price quando o período pago termina ----
+    if (planoAssinadoAtivo) {
+      if (plano === planoAtual) {
+        return c.json(200, { modo: 'igual', plano: plano, url: '', sessionId: '' })
       }
+      conector('STRIPE_POST_V1_SUBSCRIPTIONS_LIST_SUBSCRIPTIONS', {
+        subscription_id: subViva.id,
+        cancel_at_period_end: true,
+      })
+      rec.set('stripe_plano_desejado', plano)
+      rec.set('stripe_status', 'canceling')
+      rec.set('stripe_cancelar', true)
       $app.save(rec)
       console.log(
         '[assinaturas] DOWNGRADE agendado p/ fim do ciclo: usuário ' + auth.id + ' p/ ' + plano,
       )
-      return c.json(200, {
-        modo: 'downgrade',
-        plano: plano,
-        url: sessaoDg.url,
-        sessionId: sessaoDg.id,
-      })
+      return c.json(200, { modo: 'downgrade', plano: plano, url: '', sessionId: '' })
     }
 
     // ---- NOVA ASSINATURA (sem Stripe ativa ou plano de catálogo ativo) ----
