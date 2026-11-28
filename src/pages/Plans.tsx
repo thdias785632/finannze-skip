@@ -129,6 +129,8 @@ export const PlansPage: React.FC = () => {
           description:
             'A diferença proporcional aos dias restantes do ciclo foi cobrada na sua assinatura — nada além disso.',
         })
+      } else if (resultado.modo === 'igual') {
+        toast({ title: 'Você já está nesse plano.' })
       } else if (resultado.modo === 'downgrade') {
         toast({
           title: 'Mudança no fim do ciclo',
@@ -221,6 +223,9 @@ export const PlansPage: React.FC = () => {
       id !== 'basico' && acimaDoAtual(id) && planoAssinado !== id && !emConfirmacao && !planoEmAcao
     )
   }
+  // Downgrade agendado pelo usuário (aplicado no fim do ciclo pelo cron).
+  const planoDesejado = assinatura?.planoDesejado || ''
+  const downgradePendente = !!planoDesejado && planoDesejado !== planoAtual
 
   return (
     <div className="min-h-screen bg-[#F5F3F7] pb-24">
@@ -416,12 +421,32 @@ export const PlansPage: React.FC = () => {
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" /> Abrindo checkout…
                       </>
+                    ) : acimaDoAtual(plano.id) ? (
+                      <>
+                        <CreditCard className="w-4 h-4" /> Fazer upgrade
+                      </>
                     ) : (
                       <>
                         <CreditCard className="w-4 h-4" /> Assinar {plano.name}
                       </>
                     )}
                   </button>
+                )}
+
+                {downgradePendente && planoDesejado === plano.id && (
+                  <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 p-3">
+                    <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-xs leading-relaxed text-amber-800">
+                      <p className="font-semibold">Mudança no fim do ciclo</p>
+                      <p>
+                        Seu plano{' '}
+                        {NOME_EXIBICAO[planoAssinado || planoAtual] || planoAssinado || planoAtual}{' '}
+                        segue ativo até{' '}
+                        {formatoData(assinatura?.periodoFim) || 'o fim do período pago'}; a partir
+                        daí, este plano passa a valer.
+                      </p>
+                    </div>
+                  </div>
                 )}
               </div>
             )

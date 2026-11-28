@@ -39,6 +39,8 @@ export interface EstadoAssinatura {
   inicio: string
   /** Prazo de arrependimento calculado no backend (7 dias, CDC art. 49). */
   arrependimento: Arrependimento
+  /** Plano para o qual a conta vai no fim do ciclo (downgrade agendado). */
+  planoDesejado: UserPlan | ''
   /** Última mudança de plano (upgrade) — null quando não houve. */
   mudanca: MudancaPlano | null
 }
@@ -52,6 +54,7 @@ const VAZIO: EstadoAssinatura = {
   subscriptionId: '',
   inicio: '',
   arrependimento: { dentro: false, diasRestantes: 0, fim: null },
+  planoDesejado: '',
   mudanca: null,
 }
 
@@ -77,6 +80,7 @@ function normalizar(dados: unknown): EstadoAssinatura {
     periodoFim: typeof d.periodoFim === 'string' ? d.periodoFim : null,
     subscriptionId: typeof d.subscriptionId === 'string' ? d.subscriptionId : '',
     inicio: typeof d.inicio === 'string' ? d.inicio : '',
+    planoDesejado: (typeof d.planoDesejado === 'string' ? d.planoDesejado : '') as UserPlan | '',
     arrependimento: {
       dentro: ar.dentro === true,
       diasRestantes: typeof ar.diasRestantes === 'number' ? ar.diasRestantes : 0,
@@ -108,8 +112,8 @@ export async function consultarAssinatura(): Promise<EstadoAssinatura> {
   return normalizar(await resp.json())
 }
 
-/** Modo de troca de plano devolvido pelo backend. */
-export type ModoTroca = 'nova' | 'upgrade' | 'downgrade'
+/** Modo de troca de plano devolvido pelo backend ('igual' = já está no plano). */
+export type ModoTroca = 'nova' | 'upgrade' | 'downgrade' | 'igual'
 
 export interface ResultadoCheckout {
   modo: ModoTroca
@@ -150,18 +154,19 @@ export async function iniciarCheckout(plano: UserPlan): Promise<ResultadoCheckou
         'Não foi possível iniciar o checkout. Tente novamente.',
     )
   }
-  const modo: ModoTroca =
-    corpo.modo === 'upgrade' || corpo.modo === 'downgrade'
-      ? corpo.modo
-      : typeof corpo.url === 'string' && corpo.url
-        ? 'nova'
-        : ''
-  if (!modo) {
-    throw new Error('Resposta inesperada do servidor. Tente novamente.')
+  // ModoTroca não inclui '': um modo desconhecido (ou um 'igual' sem plano
+  // válido) é tratado como erro, nunca como modo válido — era a fonte do
+  // TS2322 (a união temporária com "" não era atribuível a ModoTroca).
+  const modoBruto = typeof corpo.modo === 'string' ? corpo.modo : ''
+  const modoValido = modoBruto === 'upgrade' || modoBruto === 'downgrade' || modoBruto === 'nova'
+  if (!modoValido || (modoBruto === 'nova' && !(typeof corpo.url === 'string' && corpo.url))) {
+    throw new Error(
+      modoBruto === 'igual'
+        ? 'Você já está nesse plano.'
+        : 'Resposta inesperada do servidor. Tente novamente.',
+    )
   }
-  if (modo === 'nova' && typeof corpo.url !== 'string') {
-    throw new Error('Não foi possível iniciar o checkout. Tente novamente.')
-  }
+  const modo = modoBruto as ModoTroca
   return {
     modo,
     url: typeof corpo.url === 'string' ? corpo.url : '',

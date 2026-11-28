@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T17:18:12.186Z",
+  "generatedAt": "2026-11-28T17:33:09.982Z",
   "collections": [
     {
       "name": "users",
@@ -113,6 +113,12 @@
         },
         {
           "name": "stripe_ultimo_price",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "stripe_plano_desejado",
           "type": "text",
           "required": false,
           "system": false

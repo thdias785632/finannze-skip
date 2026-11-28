@@ -258,6 +258,16 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
 
     // --- vencidos: canceling com período passado → renova o plano desejado
     // (downgrade agendado) ou cai para basico
+    // JSVM: callbacks do cron NÃO enxergam declarações de outros callbacks —
+    // itens() precisa existir aqui também (renovarPlano lança "itens is not
+    // defined" na renovação pós-downgrade).
+    function itens(res) {
+      if (!res) return []
+      if (Array.isArray(res)) return res
+      if (res.data && Array.isArray(res.data)) return res.data
+      return []
+    }
+
     function renovarPlano(recUser, plano) {
       const PRECOS_CENTAVOS = { bronze: 999, prata: 1499, ouro: 1999 }
       const NOMES = { bronze: 'Quitafy Bronze', prata: 'Quitafy Prata', ouro: 'Quitafy Ouro' }
@@ -305,13 +315,15 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
     }
 
     // JSVM: o macro @agora não existe no parser de filtro do PocketBase — a
-    // comparação de data vai com o timestamp ISO calculado aqui (o log do cron
+    // comparação de data vai com o timestamp ISO resolvido aqui (o log do cron
     // registrava "invalid right operand \"@agora\"" a cada execução).
-    const agoraIso = agora.toISOString().replace('T', ' ')
+    const agoraIso = agora.toISOString()
     const vencidos = $app.findRecordsByFilter(
       'users',
-      "plan != 'basico' && stripe_status = 'canceling' && stripe_periodo_fim != '' && stripe_periodo_fim < {:marcador}",
-      { marcador: agoraIso },
+      "plan != 'basico' && stripe_status = 'canceling' && stripe_periodo_fim != '' && stripe_periodo_fim < \"" +
+        agoraIso +
+        '"',
+      '',
       100,
       0,
     )
