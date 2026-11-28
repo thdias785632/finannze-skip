@@ -5,11 +5,11 @@ import type { UserPlan } from '@/types/financial'
  * tela de boas-vindas, pela AuthScreen e por qualquer surface futura.
  *
  * Hierarquia (cada plano inclui tudo do anterior):
- *   Básico (gratuito) → Bronze R$ 14,99 → Ouro R$ 29,99
+ *   Básico (gratuito) → Bronze R$ 9,99 → Ouro R$ 19,99
  *   - Bronze: despesas recorrentes + extratos de todos os meses (inclusive futuros)
  *   - Ouro:   tudo do Bronze + imóveis na planta com correção INCC
  *
- * O Prata (R$ 24,99, lançamentos pelo WhatsApp) está DESATIVADO por ora:
+ * O Prata (R$ 14,99, lançamentos pelo WhatsApp) está DESATIVADO por ora:
  * `disponivel: false` — aparece na interface como "Em breve", sem botão de
  * assinar, e o checkout dele é negado também no backend (assinaturas.pb.js).
  * Nenhum plano ativo oferece WhatsApp como benefício.
@@ -79,7 +79,7 @@ export const PLANOS: PlanoConfig[] = [
     id: 'bronze',
     name: 'Bronze',
     tagline: 'Previsibilidade e despesas recorrentes',
-    price: 'R$ 14,99',
+    price: 'R$ 9,99',
     period: '/mês',
     popular: true,
     color: 'border-[#6639A6] bg-purple-50/40 shadow-md',
@@ -99,7 +99,7 @@ export const PLANOS: PlanoConfig[] = [
     id: 'prata',
     name: 'Prata',
     tagline: 'Lance tudo pelo WhatsApp, sem abrir o app',
-    price: 'R$ 24,99',
+    price: 'R$ 14,99',
     period: '/mês',
     color: 'border-slate-400 bg-gradient-to-b from-slate-50/60 to-white shadow-md',
     disponivel: false,
@@ -128,7 +128,7 @@ export const PLANOS: PlanoConfig[] = [
     id: 'ouro',
     name: 'Ouro',
     tagline: 'Controle total com imóveis na planta',
-    price: 'R$ 29,99',
+    price: 'R$ 19,99',
     period: '/mês',
     color: 'border-amber-400 bg-gradient-to-b from-amber-50/50 to-white shadow-lg',
     features: [

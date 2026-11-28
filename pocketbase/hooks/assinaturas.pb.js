@@ -242,7 +242,8 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
 
 routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
   try {
-    const PRECOS_CENTAVOS = { bronze: 1499, prata: 2499, ouro: 2999 }
+    // Preços mensais vigentes: Bronze R$ 9,99, Prata R$ 14,99 (desativado), Ouro R$ 19,99
+    const PRECOS_CENTAVOS = { bronze: 999, prata: 1499, ouro: 1999 }
     const NOMES = { bronze: 'Quitafy Bronze', prata: 'Quitafy Prata', ouro: 'Quitafy Ouro' }
 
     // O conector devolve { successful, data, error } e o data é o ENVELOPE do

@@ -875,7 +875,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
       limparPendencia(msg.from)
       responderWhatsApp(
         msg.from,
-        '🔒 Olha, o lançamento pelo WhatsApp faz parte do plano *Prata* do Quitafy (R$ 24,99/mês).\n\n' +
+        '🔒 Olha, o lançamento pelo WhatsApp faz parte do plano *Prata* do Quitafy (R$ 14,99/mês).\n\n' +
           'Pra liberar, basta falar com a gente pedindo a ativação do Prata — a ativação é manual ' +
           'e o time faz rapidinho. Depois disso, volta aqui e registra tudo por mensagem: ' +
           '"gastei 50 no uber", "recebi 1000 de salário", parcelas, recorrentes e mais.\n\n' +

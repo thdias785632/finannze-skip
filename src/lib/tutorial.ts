@@ -7,7 +7,7 @@ import { planoAbaixoDe } from '@/lib/planos'
  * plano do usuário é igual ou superior a ele.
  *
  * Hierarquia (cada plano inclui tudo do anterior):
- *   Básico (grátis) → Bronze R$ 14,99 → Prata R$ 24,99 → Ouro R$ 29,99
+ *   Básico (grátis) → Bronze R$ 9,99 → Prata R$ 14,99 → Ouro R$ 19,99
  *
  * Usado por: página /tutorial, tela de boas-vindas (só seções Básico) e
  * e-mail de boas-vindas (só seções Básico). Nunca duplicar este texto em
