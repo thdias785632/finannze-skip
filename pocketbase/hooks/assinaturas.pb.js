@@ -304,10 +304,14 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
       console.log('[assinaturas] renovação pós-downgrade: usuário ' + recUser.id + ' → ' + plano)
     }
 
+    // JSVM: o macro @agora não existe no parser de filtro do PocketBase — a
+    // comparação de data vai com o timestamp ISO calculado aqui (o log do cron
+    // registrava "invalid right operand \"@agora\"" a cada execução).
+    const agoraIso = agora.toISOString().replace('T', ' ')
     const vencidos = $app.findRecordsByFilter(
       'users',
-      "plan != 'basico' && stripe_status = 'canceling' && stripe_periodo_fim != '' && stripe_periodo_fim < @agora",
-      '',
+      "plan != 'basico' && stripe_status = 'canceling' && stripe_periodo_fim != '' && stripe_periodo_fim < {:marcador}",
+      { marcador: agoraIso },
       100,
       0,
     )
@@ -555,7 +559,14 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
           subViva.id +
           ', proration)',
       )
-      return c.json(200, { modo: 'upgrade', plano: plano, url: '', sessionId: subViva.id })
+      return c.json(200, {
+        modo: 'upgrade',
+        plano: plano,
+        plano_atual: anterior,
+        plano_novo: plano,
+        url: '',
+        sessionId: subViva.id,
+      })
     }
 
     // ---- DOWNGRADE (plano inferior ou igual) com assinatura ativa: agendado
@@ -573,15 +584,36 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
       rec.set('stripe_status', 'canceling')
       rec.set('stripe_cancelar', true)
       $app.save(rec)
+      const entraEm = rec.getDateTime('stripe_periodo_fim')
       console.log(
         '[assinaturas] DOWNGRADE agendado p/ fim do ciclo: usuário ' + auth.id + ' p/ ' + plano,
       )
-      return c.json(200, { modo: 'downgrade', plano: plano, url: '', sessionId: '' })
+      return c.json(200, {
+        modo: 'downgrade',
+        plano: plano,
+        plano_atual: planoAtual,
+        plano_novo: plano,
+        entra_em:
+          entraEm && typeof entraEm.string === 'function'
+            ? entraEm.isZero && typeof entraEm.isZero === 'function' && entraEm.isZero()
+              ? null
+              : entraEm.string()
+            : null,
+        cancela_renovacao_em:
+          entraEm && typeof entraEm.string === 'function'
+            ? entraEm.isZero && typeof entraEm.isZero === 'function' && entraEm.isZero()
+              ? null
+              : entraEm.string()
+            : null,
+        url: '',
+        sessionId: '',
+      })
     }
 
     // ---- NOVA ASSINATURA (sem Stripe ativa ou plano de catálogo ativo) ----
     // id do usuário vai no client_reference_id E no metadata: no cron a sessão
     // pendente é achada por metadata.user_id (não há webhook configurado aqui)
+    const priceId = precoDoPlano(plano)
     const sessao = conector('STRIPE_CREATE_CHECKOUT_SESSION', {
       mode: 'subscription',
       customer: customerId,
@@ -594,7 +626,12 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
     if (!sessao || !sessao.url) throw new Error('Stripe não devolveu a URL de checkout')
 
     console.log('[assinaturas] checkout criado: usuário ' + auth.id + ' plano ' + plano)
-    return c.json(200, { url: sessao.url, sessionId: sessao.id })
+    return c.json(200, {
+      modo: 'nova',
+      plano: plano,
+      url: sessao.url,
+      sessionId: sessao.id,
+    })
   } catch (err) {
     console.error(
       '[assinaturas] erro no checkout:',

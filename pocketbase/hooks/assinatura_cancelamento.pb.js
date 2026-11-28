@@ -147,7 +147,67 @@ routerAdd('POST', '/backend/v1/assinatura/cancelar', (c) => {
         )
       }
 
-      // 2) plano volta ao ANTERIOR na hora (a assinatura Stripe segue ativa —
+      // 2) o price do item volta ao do plano ANTERIOR na Stripe (sem proration:
+      //    o usuário pagou o antigo — a próxima renovação precisa cobrar o
+      //    antigo, senão seguiria sendo cobrado pelo plano novo)
+      let erroPrice = ''
+      try {
+        const ORDEM = ['basico', 'bronze', 'prata', 'ouro']
+        const PRECOS_CENTAVOS = { bronze: 999, prata: 1499, ouro: 1999 }
+        const NOMES = { bronze: 'Quitafy Bronze', prata: 'Quitafy Prata', ouro: 'Quitafy Ouro' }
+        if (ORDEM.indexOf(planoAnterior) > 0) {
+          const lista = conector('STRIPE_LIST_PRODUCTS', { limit: 100 })
+          const produto = itens(lista).find(function (p) {
+            return p.metadata && p.metadata.plano === planoAnterior && p.metadata.app === 'quitafy'
+          })
+          if (!produto) throw new Error('Produto ' + planoAnterior + ' não encontrado na Stripe')
+          const precos = itens(
+            conector('STRIPE_LIST_PRICES', { product: produto.id, active: true, limit: 100 }),
+          )
+          const preco = precos.find(function (pr) {
+            return (
+              pr.active &&
+              pr.currency === 'brl' &&
+              pr.unit_amount === PRECOS_CENTAVOS[planoAnterior] &&
+              pr.recurring &&
+              pr.recurring.interval === 'month'
+            )
+          })
+          if (!preco) throw new Error('Price de ' + NOMES[planoAnterior] + ' não encontrado')
+          const subItens = itens(
+            conector('STRIPE_LIST_SUBSCRIPTION_ITEMS', { subscription: sub, limit: 100 }),
+          ).filter(function (it) {
+            return !it.cancel_at_period_end
+          })
+          let item = null
+          const priceAtual = rec.getString('stripe_ultimo_price') || ''
+          if (subItens.length === 1) {
+            item = subItens[0]
+          } else if (subItens.length > 1 && priceAtual) {
+            item = subItens.find(function (it) {
+              return it.price && it.price.id === priceAtual
+            })
+          }
+          if (!item) throw new Error('Item da assinatura não identificado na Stripe')
+          conector('STRIPE_POST_CUSTOMERS_CUSTOMER_SUBS_SUB_EXPOSED_ID', {
+            customer: rec.getString('stripe_customer_id'),
+            subscription_exposed_id: sub,
+            items: [{ id: item.id, price: preco.id }],
+            proration_behavior: 'none',
+          })
+          rec.set('stripe_ultimo_price', preco.id)
+        }
+      } catch (ePrice) {
+        erroPrice = (ePrice && ePrice.message) || String(ePrice)
+        console.error(
+          '[assinaturas] ARREPENDIMENTO DE UPGRADE: price NÃO revertido p/ usuário ' +
+            auth.id +
+            ' — ajustar manualmente no painel do Stripe. Erro: ' +
+            erroPrice,
+        )
+      }
+
+      // 3) plano volta ao ANTERIOR na hora (a assinatura Stripe segue ativa —
       //    a troca foi só de price, o ciclo/cobrança já era o mesmo)
       const fimRec = rec.getDateTime('stripe_periodo_fim')
       rec.set('stripe_plano', planoAnterior)
@@ -219,7 +279,6 @@ routerAdd('POST', '/backend/v1/assinatura/cancelar', (c) => {
         })
         const latest = st && st.latest_invoice
         const invoiceId = latest ? (typeof latest === 'object' ? latest.id : latest) : ''
-        let paymentIntent = ''
         if (invoiceId) {
           const fatura = conector('STRIPE_GET_INVOICES_INVOICE', {
             invoice: invoiceId,

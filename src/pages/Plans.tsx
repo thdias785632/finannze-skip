@@ -37,6 +37,13 @@ const PLANO_ICONE: Record<string, React.ReactNode> = {
 
 const ORDEM: UserPlan[] = ['basico', 'bronze', 'prata', 'ouro']
 
+const NOME_EXIBICAO: Record<string, string> = {
+  basico: 'Básico',
+  bronze: 'Bronze',
+  prata: 'Prata',
+  ouro: 'Ouro',
+}
+
 const formatoData = (iso: string | null): string => {
   if (!iso) return ''
   const d = new Date(iso)
@@ -106,12 +113,34 @@ export const PlansPage: React.FC = () => {
   const assinar = async (plano: UserPlan) => {
     setPlanoEmAcao(plano)
     try {
-      const url = await iniciarCheckout(plano)
-      window.location.assign(url)
+      const resultado = await iniciarCheckout(plano)
+      if (resultado.modo === 'nova' && resultado.url) {
+        window.location.assign(resultado.url)
+        return
+      }
+      // upgrade/downgrade não passam pelo Stripe Checkout: a resposta já é o
+      // estado novo — só atualizar a tela
+      await refresh()
+      setAssinatura(await consultarAssinatura())
+      setPlanoEmAcao(null)
+      if (resultado.modo === 'upgrade') {
+        toast({
+          title: `Upgrade para o ${NOME_EXIBICAO[resultado.planoNovo] || resultado.planoNovo} concluído!`,
+          description:
+            'A diferença proporcional aos dias restantes do ciclo foi cobrada na sua assinatura — nada além disso.',
+        })
+      } else if (resultado.modo === 'downgrade') {
+        toast({
+          title: 'Mudança no fim do ciclo',
+          description: `Seu plano ${NOME_EXIBICAO[resultado.planoAtual] || resultado.planoAtual} segue ativo até ${formatoData(resultado.entraEm) || 'o fim do período pago'}; a partir daí você passa a pagar o ${NOME_EXIBICAO[resultado.planoNovo] || resultado.planoNovo}.`,
+        })
+      } else {
+        toast({ title: 'Você já está nesse plano.' })
+      }
     } catch (err) {
       setPlanoEmAcao(null)
       toast({
-        title: 'Checkout indisponível',
+        title: 'Não foi possível mudar o plano',
         description:
           err instanceof Error
             ? err.message
@@ -122,11 +151,20 @@ export const PlansPage: React.FC = () => {
   }
 
   const cancelar = async () => {
+    const trocaDentro = assinatura?.mudanca?.arrependimento?.dentro === true
     const dentro = assinatura?.arrependimento?.dentro === true
     const dias = assinatura?.arrependimento?.diasRestantes ?? 0
-    const msg = dentro
-      ? `Você está dentro do prazo de arrependimento (${dias} ${dias === 1 ? 'dia' : 'dias'} restantes). A assinatura será cancelada IMEDIATAMENTE, o valor pago será reembolsado integralmente e o plano volta para o Básico agora. Confirmar?`
-      : 'Cancelar a assinatura? O plano continua ativo até o fim do período já pago; depois, a conta volta para o Básico.'
+    let msg: string
+    if (trocaDentro) {
+      const de = NOME_EXIBICAO[assinatura!.mudanca!.de] || assinatura!.mudanca!.de
+      const diasTroca = assinatura!.mudanca!.arrependimento.diasRestantes
+      msg = `Você mudou de plano há menos de 7 dias (${diasTroca} ${diasTroca === 1 ? 'dia' : 'dias'} restantes). Ao confirmar, a diferença cobrada no upgrade será estornada e você VOLTA para o plano ${de} imediatamente — sua assinatura continua válida. Confirmar?`
+    } else if (dentro) {
+      msg = `Você está dentro do prazo de arrependimento (${dias} ${dias === 1 ? 'dia' : 'dias'} restantes). A assinatura será cancelada IMEDIATAMENTE, o valor pago será reembolsado integralmente e o plano volta para o Básico agora. Confirmar?`
+    } else {
+      msg =
+        'Cancelar a assinatura? O plano continua ativo até o fim do período já pago; depois, a conta volta para o Básico.'
+    }
     if (!confirm(msg)) {
       return
     }
@@ -134,7 +172,17 @@ export const PlansPage: React.FC = () => {
     try {
       const resultado = await cancelarAssinatura()
       setAssinatura(resultado.estado)
-      if (resultado.arrependimento) {
+      if (resultado.upgradeRevertido) {
+        toast({
+          title: 'Arrependimento da troca confirmado',
+          description:
+            resultado.reembolsoPendente || resultado.aviso
+              ? resultado.aviso ||
+                'A diferença do upgrade será estornada em até 5–10 dias úteis e seu plano já voltou ao anterior.'
+              : 'A diferença do upgrade foi estornada e seu plano voltou ao anterior — sua assinatura continua ativa.',
+        })
+        await refresh()
+      } else if (resultado.arrependimento) {
         toast({
           title: 'Assinatura cancelada e reembolso solicitado',
           description:
