@@ -193,6 +193,9 @@ export default function Landing() {
             Criar conta grátis
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
+          <Link to="/auth" className="lp-cta lp-cta-secundario">
+            Entrar
+          </Link>
           <a href="#recursos" className="lp-cta lp-cta-ghost">
             Ver como funciona
             <ArrowDown className="h-4 w-4" aria-hidden="true" />
