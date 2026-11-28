@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Pencil,
+  Tag,
   UserRoundCheck,
   LifeBuoy,
 } from 'lucide-react'
@@ -79,6 +80,10 @@ export function PerfilMenu() {
 
           <DropdownMenuItem onSelect={() => navigate('/ajuda')}>
             <LifeBuoy className="mr-2 h-4 w-4" /> Ajuda
+          </DropdownMenuItem>
+
+          <DropdownMenuItem onSelect={() => navigate('/planos')}>
+            <Tag className="mr-2 h-4 w-4" /> Planos
           </DropdownMenuItem>
 
           {isAdmin && !verComoCliente && (
