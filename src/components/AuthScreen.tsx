@@ -267,7 +267,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                 <Crown className="w-3.5 h-3.5 text-[#6639A6]" />
                 <p className="text-xs font-bold text-[#1F1438]">Planos do Quitafy</p>
               </div>
-              =======
               <div className="space-y-2">
                 {PLANOS.filter((p) => p.id !== 'basico').map((p) => {
                   const emBreve = p.disponivel === false

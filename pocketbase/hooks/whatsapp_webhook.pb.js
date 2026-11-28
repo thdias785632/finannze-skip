@@ -1012,7 +1012,10 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
         /* resposta normal de texto */
       }
 
-      registrarMensagem(msg, usuario.id, escalonar ? 'escalonada' : 'duvida', '')
+      // enum de whatsapp_mensagens não tem 'escalonada'/'duvida': a mensagem
+      // respondida/escalonada pelo agente de suporte é gravada como processada
+      // (a escalonada abre registro próprio na coleção atendimentos).
+      registrarMensagem(msg, usuario.id, 'processada', '')
 
       if (!resposta) {
         resposta =
