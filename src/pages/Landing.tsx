@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ArrowDown, Wallet, Repeat, ChartPie, Building2 } from 'lucide-react'
+import { ArrowRight, ArrowDown, Clock, Wallet, Repeat, ChartPie, Building2 } from 'lucide-react'
+import { useRastroPontos } from './useRastroPontos'
 import './landing.css'
 
 const HERO_LINHA_1 = 'SEU DINHEIRO'
@@ -50,7 +51,7 @@ const SECOES: Secao[] = [
     numero: '04',
     titulo: 'Imóveis com INCC',
     texto:
-      'Imóvel na planta? Acompanhe o fluxo de parcelas com correção pelo INCC oficial e saiba o saldo a pagar em tempo real. Exclusivo do plano Premium.',
+      'Imóvel na planta? Acompanhe o fluxo de parcelas com correção pelo INCC oficial e saiba o saldo a pagar em tempo real. Exclusivo do plano Ouro.',
     icone: Building2,
   },
 ]
@@ -58,13 +59,16 @@ const SECOES: Secao[] = [
 interface PlanoLanding {
   id: string
   nome: string
-  preco: string
+  preco?: string
   periodo?: string
   destaque?: boolean
+  emBreve?: boolean
   beneficios: string[]
 }
 
-/** Planos exibidos na landing (espec do anúncio; o Prata desativado não aparece). */
+/** Planos exibidos na landing — espelham o src/lib/planos.ts:
+ * Básico, Bronze, Ouro ativos e o Prata desativado ("Em breve").
+ * O "Premium" não existe no app e não aparece. */
 const PLANOS_LANDING: PlanoLanding[] = [
   {
     id: 'basico',
@@ -89,6 +93,12 @@ const PLANOS_LANDING: PlanoLanding[] = [
     ],
   },
   {
+    id: 'prata',
+    nome: 'Prata',
+    emBreve: true,
+    beneficios: [],
+  },
+  {
     id: 'ouro',
     nome: 'Ouro',
     preco: 'R$ 19,99',
@@ -97,17 +107,6 @@ const PLANOS_LANDING: PlanoLanding[] = [
       'Tudo do Bronze',
       'Imóveis na planta com correção INCC',
       'Prioridade em novidades',
-    ],
-  },
-  {
-    id: 'premium',
-    nome: 'Premium',
-    preco: 'R$ 29,90',
-    periodo: '/mês',
-    beneficios: [
-      'Tudo do Ouro',
-      'Fluxo de parcelas e saldo a pagar por imóvel',
-      'Suporte prioritário no app',
     ],
   },
 ]
@@ -153,6 +152,18 @@ function observarReveals(): () => void {
 export default function Landing() {
   // Reveal por scroll (IntersectionObserver) — remonta a cada visita à rota.
   useEffect(() => observarReveals(), [])
+
+  // Rastro de pontos roxos que acompanham o toque/mouse (desliga com
+  // prefers-reduced-motion e some com o componente).
+  const [semMovimento, setSemMovimento] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const atualizar = () => setSemMovimento(mq.matches)
+    atualizar()
+    mq.addEventListener('change', atualizar)
+    return () => mq.removeEventListener('change', atualizar)
+  }, [])
+  useRastroPontos(!semMovimento)
 
   return (
     <div className="lp">
@@ -336,24 +347,42 @@ export default function Landing() {
             {PLANOS_LANDING.map((plano, i) => (
               <div
                 key={plano.id}
-                className={`lp-plano lp-reveal ${plano.destaque ? 'lp-plano-destaque' : ''}`}
+                className={`lp-plano lp-reveal ${plano.destaque ? 'lp-plano-destaque' : ''} ${
+                  plano.emBreve ? 'lp-plano-breve' : ''
+                }`}
                 style={{ '--reveal-delay': `${i * 90}ms` } as React.CSSProperties}
               >
                 {plano.destaque && <span className="lp-plano-selo">Mais popular</span>}
+                {plano.emBreve && (
+                  <span className="lp-plano-selo lp-plano-selo-breve">
+                    <Clock className="h-3 w-3" aria-hidden="true" />
+                    Em breve
+                  </span>
+                )}
                 <h3 className="lp-plano-nome">{plano.nome}</h3>
                 <p className="lp-plano-preco">
-                  {plano.preco}
-                  {plano.periodo && <small> {plano.periodo}</small>}
+                  {plano.emBreve ? (
+                    <span className="lp-plano-breve-rotulo">Em breve</span>
+                  ) : (
+                    <>
+                      {plano.preco}
+                      {plano.periodo && <small> {plano.periodo}</small>}
+                    </>
+                  )}
                 </p>
-                <ul className="lp-plano-lista" role="list">
-                  {plano.beneficios.map((b) => (
-                    <li key={b}>{b}</li>
-                  ))}
-                </ul>
-                <Link to="/auth" className="lp-cta lp-plano-cta">
-                  {plano.id === 'basico' ? 'Começar grátis' : 'Assinar'}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                {!plano.emBreve && (
+                  <>
+                    <ul className="lp-plano-lista" role="list">
+                      {plano.beneficios.map((b) => (
+                        <li key={b}>{b}</li>
+                      ))}
+                    </ul>
+                    <Link to="/auth" className="lp-cta lp-plano-cta">
+                      {plano.id === 'basico' ? 'Começar grátis' : 'Assinar'}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </>
+                )}
               </div>
             ))}
           </div>

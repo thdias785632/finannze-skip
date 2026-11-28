@@ -9,10 +9,50 @@
  */
 
 .lp {
+  position: relative;
   background: #f6f3fb;
   color: #1f1235;
   overflow-x: hidden;
   min-height: 100dvh;
+}
+
+/* ---------- Rastro de pontos roxos que acompanham o toque/mouse ---------- */
+
+/* Canvas fixo cobrindo a viewport, atrás de todo o conteúdo: pointer-events
+ * none garante que scroll, links e botões nunca sejam afetados. Só os pontos
+ * visíveis recebem transform (transform/opacity ⇒ compositor, 60fps). */
+.lp-rastro {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lp-rastro-ponto {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.85), rgba(102, 57, 166, 0.35) 70%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* O conteúdo da landing anda sempre acima do rastro */
+.lp-hero,
+.lp > main,
+.lp-rodape {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-rastro {
+    display: none;
+  }
 }
 
 /* ---------- Hero ---------- */
@@ -362,6 +402,29 @@
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* Selo "Em breve" (plano desativado) — neutro, esmaecido */
+.lp-plano-selo-breve {
+  background: rgba(31, 18, 53, 0.55);
+}
+
+/* Rótulo de preço do plano desativado (em vez do preço) */
+.lp-plano-breve-rotulo {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #8a80a0;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* Cartão do plano desativado fica esmaecido */
+.lp-plano-breve {
+  opacity: 0.75;
+  background: rgba(255, 255, 255, 0.6);
 }
 
 .lp-plano-nome {
@@ -477,5 +540,11 @@
     transform: none !important;
     transition: none !important;
     animation: none !important;
+  }
+
+  /* o rastro é criado via JS, mas o hook nem liga com reduce;
+     isto aqui cobre o frame em que o nó ainda estiver no DOM */
+  .lp-rastro-ponto {
+    display: none !important;
   }
 }
