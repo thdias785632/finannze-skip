@@ -2,16 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { marcarBoasVindasPendentes } from '@/pages/BoasVindas'
-import {
-  Eye,
-  EyeOff,
-  ArrowRight,
-  LogIn,
-  Sparkles,
-  ShieldCheck,
-  TrendingUp,
-  Home,
-} from 'lucide-react'
+import { Eye, EyeOff, ArrowRight, LogIn, Clock } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 import { PLANOS } from '@/lib/planos'
 import { normalizarTelefoneComDdi, formatarTelefoneBr } from '@/lib/telefone'
@@ -276,35 +267,56 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSuccess }) => {
                 <Crown className="w-3.5 h-3.5 text-[#6639A6]" />
                 <p className="text-xs font-bold text-[#1F1438]">Planos do Quitafy</p>
               </div>
+              =======
               <div className="space-y-2">
-                {PLANOS.filter((p) => p.id !== 'basico').map((p) => (
-                  <div
-                    key={p.id}
-                    className="bg-white rounded-2xl p-3 border border-[#E2D6F0] text-left"
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-xs font-black text-[#1F1438]">{p.name}</p>
-                      <p className="text-sm font-black text-[#4A247A]">
-                        {p.price}
-                        <span className="text-[10px] font-semibold text-gray-500">{p.period}</span>
-                      </p>
+                {PLANOS.filter((p) => p.id !== 'basico').map((p) => {
+                  const emBreve = p.disponivel === false
+                  return (
+                    <div
+                      key={p.id}
+                      className={`bg-white rounded-2xl p-3 border border-[#E2D6F0] text-left ${
+                        emBreve ? 'opacity-60 saturate-50' : ''
+                      }`}
+                      aria-disabled={emBreve}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-black text-[#1F1438]">{p.name}</p>
+                        {emBreve ? (
+                          <span className="flex items-center gap-1 rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                            <Clock className="w-3 h-3" /> Em Breve
+                          </span>
+                        ) : (
+                          <p className="text-sm font-black text-[#4A247A]">
+                            {p.price}
+                            <span className="text-[10px] font-semibold text-gray-500">
+                              {p.period}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                      {emBreve ? (
+                        <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                          Disponível em breve — este plano ainda não pode ser assinado.
+                        </p>
+                      ) : (
+                        <ul className="mt-1.5 space-y-1">
+                          {p.features
+                            .filter((f) => f.included && !f.title.startsWith('Tudo'))
+                            .filter((f) => f.title !== 'Prioridade em novos recursos do Quitafy')
+                            .map((f, i) => (
+                              <li
+                                key={i}
+                                className="flex items-start gap-1.5 text-[11px] text-gray-600"
+                              >
+                                <Check className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
+                                {f.title}
+                              </li>
+                            ))}
+                        </ul>
+                      )}
                     </div>
-                    <ul className="mt-1.5 space-y-1">
-                      {p.features
-                        .filter((f) => f.included && !f.title.startsWith('Tudo'))
-                        .filter((f) => f.title !== 'Prioridade em novos recursos do Quitafy')
-                        .map((f, i) => (
-                          <li
-                            key={i}
-                            className="flex items-start gap-1.5 text-[11px] text-gray-600"
-                          >
-                            <Check className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
-                            {f.title}
-                          </li>
-                        ))}
-                    </ul>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}

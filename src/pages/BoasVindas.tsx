@@ -10,6 +10,7 @@ import {
   Building2,
   Sparkles,
   GraduationCap,
+  Clock,
 } from 'lucide-react'
 import { PLANOS } from '@/lib/planos'
 import { secoesBasicas } from '@/lib/tutorial'
@@ -108,30 +109,40 @@ export const BoasVindas: React.FC = () => {
                     </span>
                   )}
                 </p>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-2xl font-black text-[#4A247A]">{plano.price}</span>
-                  {plano.period && (
-                    <span className="text-xs font-semibold text-gray-500">{plano.period}</span>
-                  )}
-                </div>
-                <ul className="mt-4 space-y-2">
-                  {plano.features.map((f, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      {f.included ? (
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      ) : (
-                        <X className="w-4 h-4 text-gray-300 shrink-0 mt-0.5" />
+                {plano.disponivel === false ? (
+                  <div className="mt-3">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 px-2.5 py-1 text-[11px] font-bold text-slate-500">
+                      <Clock className="w-3 h-3" /> Em Breve
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-3 flex items-baseline gap-1">
+                      <span className="text-2xl font-black text-[#4A247A]">{plano.price}</span>
+                      {plano.period && (
+                        <span className="text-xs font-semibold text-gray-500">{plano.period}</span>
                       )}
-                      <span
-                        className={`text-xs leading-relaxed ${
-                          f.included ? 'text-[#1F1438]' : 'text-gray-400'
-                        }`}
-                      >
-                        {f.included ? f.title : `${f.title} — ${f.reason}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                    </div>
+                    <ul className="mt-4 space-y-2">
+                      {plano.features.map((f, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          {f.included ? (
+                            <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <X className="w-4 h-4 text-gray-300 shrink-0 mt-0.5" />
+                          )}
+                          <span
+                            className={`text-xs leading-relaxed ${
+                              f.included ? 'text-[#1F1438]' : 'text-gray-400'
+                            }`}
+                          >
+                            {f.included ? f.title : `${f.title} — ${f.reason}`}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </div>
             )
           })}
