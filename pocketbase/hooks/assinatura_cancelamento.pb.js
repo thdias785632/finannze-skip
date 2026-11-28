@@ -155,6 +155,14 @@ routerAdd('POST', '/backend/v1/assinatura/cancelar', (c) => {
         const ORDEM = ['basico', 'bronze', 'prata', 'ouro']
         const PRECOS_CENTAVOS = { bronze: 999, prata: 1499, ouro: 1999 }
         const NOMES = { bronze: 'Quitafy Bronze', prata: 'Quitafy Prata', ouro: 'Quitafy Ouro' }
+        // helper INLINE (callbacks routerAdd não enxergam declarações de topo):
+        // normaliza a resposta do conector numa lista de registros
+        function itens(r) {
+          if (Array.isArray(r)) return r
+          if (r && Array.isArray(r.data)) return r.data
+          if (r && Array.isArray(r.items)) return r.items
+          return []
+        }
         if (ORDEM.indexOf(planoAnterior) > 0) {
           const lista = conector('STRIPE_LIST_PRODUCTS', { limit: 100 })
           const produto = itens(lista).find(function (p) {
