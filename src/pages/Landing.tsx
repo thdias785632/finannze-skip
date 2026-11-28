@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowDown, Clock, Wallet, Repeat, ChartPie, Building2 } from 'lucide-react'
 import { useRastroPontos } from './useRastroPontos'
+import { useCampoParticulas } from './useCampoParticulas'
 import './landing.css'
 
 const HERO_LINHA_1 = 'SEU DINHEIRO'
@@ -165,8 +166,13 @@ export default function Landing() {
   }, [])
   useRastroPontos(!semMovimento)
 
+  // Campo de pontinhos roxos que reagem ao scroll (desliga com reduced motion)
+  const campoRef = useRef<HTMLCanvasElement>(null)
+  useCampoParticulas(campoRef, !semMovimento)
+
   return (
     <div className="lp">
+      <canvas ref={campoRef} className="lp-campo" aria-hidden="true" />
       {/* ================= HERO ================= */}
       <header className="lp-hero">
         <div className="lp-hero-glow" aria-hidden="true" />

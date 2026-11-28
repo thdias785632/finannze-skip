@@ -16,6 +16,20 @@
   min-height: 100dvh;
 }
 
+/* ---------- Campo de partículas no fundo (canvas, reage ao scroll) ---------- */
+
+/* Canvas fixo atrás de todo o conteúdo; pointer-events none nunca bloqueia
+ * scroll, toque, links ou botões. Desenhado via JS (useCampoParticulas). */
+.lp-campo {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
 /* ---------- Rastro de pontos roxos que acompanham o toque/mouse ---------- */
 
 /* Canvas fixo cobrindo a viewport, atrás de todo o conteúdo: pointer-events
@@ -50,7 +64,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-rastro {
+  .lp-rastro,
+  .lp-campo {
     display: none;
   }
 }
