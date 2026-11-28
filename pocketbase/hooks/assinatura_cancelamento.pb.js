@@ -1,6 +1,10 @@
 /**
  * Cancelamento de assinatura Quitafy — direito de arrependimento (CDC art. 49).
  *
+ *   UPGRADE PENDENTE (7 dias da MUDANÇA de plano): arrependimento da TROCA —
+ *   estorna a DIFERENÇA cobrada no upgrade (reembolso da linha de proration da
+ *   fatura mais recente) e o plano VOLTA AO ANTERIOR (a assinatura original
+ *   continua válida — NÃO cai para "basico").
  *   DENTRO de 7 dias da contratação: cancela a assinatura na Stripe
  *   IMEDIATAMENTE (STRIPE_CANCEL_SUBSCRIPTION) + reembolso INTEGRAL do
  *   pagamento inicial (STRIPE_CREATE_REFUND) + plano volta a "basico" na hora.
@@ -54,6 +58,133 @@ routerAdd('POST', '/backend/v1/assinatura/cancelar', (c) => {
 
     const resposta = function (corpo) {
       return c.json(200, corpo)
+    }
+
+    // ---- ARREPENDIMENTO DA MUDANÇA DE PLANO (upgrade, CDC art. 49) ----
+    // Dentro de 7 dias de um upgrade, o cliente pode se arrepender DA TROCA:
+    // estorna a diferença cobrada (proration) e volta ao plano anterior — a
+    // assinatura original continua válida, portanto NÃO cai para básico.
+    const planoAnterior = rec.getString('stripe_plano_anterior') || ''
+    const mudancaEmIso = dataIso(rec.getDateTime('stripe_mudanca_em'))
+    const tMudanca = mudancaEmIso ? new Date(mudancaEmIso).getTime() : NaN
+    const dentroPrazoMudanca = Number.isNaN(tMudanca)
+      ? false
+      : Date.now() < tMudanca + 7 * 24 * 60 * 60 * 1000
+    if (planoAnterior && dentroPrazoMudanca) {
+      // 1) reembolso da DIFERENÇA: proration da fatura mais recente da
+      //    assinatura — a linha do price NOVO (stripe_ultimo_price, gravado no
+      //    upgrade). Sem amount específico, o Stripe estornaria a fatura INTEIRA.
+      const priceNovo = rec.getString('stripe_ultimo_price') || ''
+      let reembolso = 'nao_solicitado'
+      let detalheReembolso = ''
+      try {
+        // catálogo do conector não tem "get subscription" por id solto: a
+        // busca é customer + subscription_exposed_id
+        const st = conector('STRIPE_GET_CUSTOMERS_CUSTOMER_SUBS_SUB_EXPOSED_ID', {
+          customer: rec.getString('stripe_customer_id'),
+          subscription_exposed_id: sub,
+        })
+        const latest = st && st.latest_invoice
+        const invoiceId = latest ? (typeof latest === 'object' ? latest.id : latest) : ''
+        if (!invoiceId) throw new Error('Fatura do upgrade não localizada')
+        const fatura = conector('STRIPE_GET_INVOICES_INVOICE', {
+          invoice: invoiceId,
+          expand: ['payment_intent'],
+        })
+        const linhas = fatura && fatura.lines && fatura.lines.data ? fatura.lines.data : []
+        function priceDaLinha(l) {
+          if (!l) return ''
+          if (l.pricing && l.pricing.price) return l.pricing.price
+          if (l.price) return typeof l.price === 'object' ? l.price.id : l.price
+          return ''
+        }
+        let linha = priceNovo
+          ? linhas.find(function (l) {
+              return priceDaLinha(l) === priceNovo && l.amount > 0
+            })
+          : null
+        if (!linha) {
+          // fallback: primeira linha de proration POSITIVA (o crédito do plano
+          // antigo é negativo — não pode ser estornado como "diferença")
+          linha = linhas.find(function (l) {
+            return l.proration && l.amount > 0
+          })
+        }
+        if (!linha) throw new Error('Linha da cobrança proporcional não encontrada na fatura')
+        // payment intent da linha (API nova: payment.payment_intent) ou da
+        // fatura (API antiga, via expand)
+        let paymentIntent = ''
+        if (linha.payment && typeof linha.payment === 'object') {
+          paymentIntent = linha.payment.payment_intent || ''
+          if (paymentIntent && typeof paymentIntent === 'object') paymentIntent = paymentIntent.id
+        }
+        if (!paymentIntent && fatura.payment_intent) {
+          paymentIntent =
+            typeof fatura.payment_intent === 'object'
+              ? fatura.payment_intent.id
+              : fatura.payment_intent
+        }
+        if (!paymentIntent) {
+          throw new Error(
+            'Pagamento da fatura de upgrade não localizado — estornar a diferença manualmente no painel do Stripe.',
+          )
+        }
+        const reemb = conector('STRIPE_CREATE_REFUND', {
+          payment_intent: paymentIntent,
+          amount: linha.amount,
+          reason: 'requested_by_customer',
+          metadata: { app: 'quitafy', tipo: 'arrependimento_upgrade', user_id: auth.id },
+        })
+        reembolso = reemb && reemb.status ? reemb.status : 'solicitado'
+      } catch (eReemb) {
+        reembolso = 'pendente'
+        detalheReembolso = (eReemb && eReemb.message) || String(eReemb)
+        console.error(
+          '[assinaturas] ARREPENDIMENTO DE UPGRADE: reembolso NÃO concluído p/ usuário ' +
+            auth.id +
+            ' — estornar a diferença manualmente no painel do Stripe. Erro: ' +
+            detalheReembolso,
+        )
+      }
+
+      // 2) plano volta ao ANTERIOR na hora (a assinatura Stripe segue ativa —
+      //    a troca foi só de price, o ciclo/cobrança já era o mesmo)
+      const fimRec = rec.getDateTime('stripe_periodo_fim')
+      rec.set('stripe_plano', planoAnterior)
+      rec.set('plan', planoAnterior)
+      rec.set('stripe_plano_anterior', '')
+      rec.set('stripe_mudanca_em', null)
+      rec.set('stripe_cancelar', false)
+      $app.save(rec)
+      console.log(
+        '[assinaturas] arrependimento de UPGRADE: usuário ' +
+          auth.id +
+          ' voltou para ' +
+          planoAnterior +
+          ' reembolso=' +
+          reembolso +
+          (detalheReembolso ? ' (' + detalheReembolso + ')' : ''),
+      )
+
+      return resposta({
+        ativa: true,
+        cancelando: false,
+        cancelada: false,
+        arrependimento: true,
+        upgradeRevertido: true,
+        reembolso: reembolso,
+        reembolsoPendente: reembolso === 'pendente',
+        plano: planoAnterior,
+        status: 'active',
+        periodoFim:
+          fimRec && typeof fimRec.string === 'function'
+            ? fimRec.isZero && typeof fimRec.isZero === 'function' && fimRec.isZero()
+              ? null
+              : fimRec.string()
+            : null,
+        subscriptionId: sub,
+        aviso: detalheReembolso,
+      })
     }
 
     if (dentroPrazo) {
@@ -130,6 +261,9 @@ routerAdd('POST', '/backend/v1/assinatura/cancelar', (c) => {
       // 3) plano volta a basico NA HORA (registro local), com o rastro
       const fim = rec.getDateTime('stripe_periodo_fim')
       rec.set('plan', 'basico')
+      rec.set('stripe_plano', 'basico')
+      rec.set('stripe_plano_anterior', '')
+      rec.set('stripe_mudanca_em', null)
       rec.set('stripe_status', cancelada ? 'canceled' : 'canceling')
       rec.set('stripe_cancelar', false)
       $app.save(rec)
@@ -173,6 +307,11 @@ routerAdd('POST', '/backend/v1/assinatura/cancelar', (c) => {
     })
     rec.set('stripe_status', 'canceling')
     rec.set('stripe_cancelar', true)
+    // a troca pendente (plano anterior gravado) não sobrevive ao cancelamento
+    // da renovação: após o fim do período o usuário cai para básico de qualquer
+    // forma — limpa o rastro da mudança
+    rec.set('stripe_plano_anterior', '')
+    rec.set('stripe_mudanca_em', null)
     $app.save(rec)
     console.log('[assinaturas] cancelamento pedido: usuário ' + auth.id)
 

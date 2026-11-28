@@ -9,6 +9,19 @@
  *   GET  /backend/v1/assinatura/retorno   — volta do Stripe; ativa o plano
  * Cron a cada 6h: garante ativação de sessão paga sem retorno e queda p/ básico.
  *
+ * MUDANÇA DE PLANO (sem segunda assinatura — nunca há cobrança dupla):
+ *   - UPGRADE (plano superior): se já há assinatura Stripe ativa, a rota
+ *     atualiza O ITEM da assinatura existente para o novo price com
+ *     proration_behavior='always_invoice' (a Stripe cobra a diferença
+ *     proporcional ao ciclo restante) e devolve { modo: 'upgrade', ... } —
+ *     NÃO cria Checkout Session.
+ *   - DOWNGRADE (plano inferior ou igual): nada é cobrado na hora; a
+ *     Checkout Session criada vai com subscription_data.metadata
+ *     { trocar_de: planoAtual, aplicar_no_fim: '1' } e o cliente cancela a
+ *     renovação (cancel_at_period_end) — o plano atual vale até o fim do
+ *     período pago; quando o cliente confere a tela de retorno com um
+ *     downgrade agendado, o hook marca o agendamento (stripe_plano_anterior).
+ *
  * O cancelamento (POST /backend/v1/assinatura/cancelar) com o ramo do direito
  * de arrependimento do CDC (art. 49 — 7 dias) vive em
  * pocketbase/hooks/assinatura_cancelamento.pb.js (mesmo diretório pb_hooks).
@@ -60,6 +73,13 @@ routerAdd('GET', '/backend/v1/assinatura', (c) => {
     }
     const prazo = prazoArrependimento(inicio)
 
+    // Última mudança de plano (upgrade): janela de 7 dias do arrependimento DA
+    // MUDANÇA — dentro dela, cancelar estorna a diferença e volta ao plano
+    // anterior (a assinatura original continua válida, não é o Básico).
+    const mudancaEm = dataIso(rec.getDateTime('stripe_mudanca_em'))
+    const prazoMudanca = prazoArrependimento(mudancaEm)
+    const planoAnterior = rec.getString('stripe_plano_anterior') || ''
+
     return c.json(200, {
       ativa: (status === 'active' || status === 'canceling') && !!sub,
       cancelando: status === 'canceling' || rec.getBool('stripe_cancelar'),
@@ -78,6 +98,17 @@ routerAdd('GET', '/backend/v1/assinatura', (c) => {
         diasRestantes: prazo.diasRestantes,
         fim: prazo.fim,
       },
+      mudanca: planoAnterior
+        ? {
+            de: planoAnterior,
+            em: mudancaEm,
+            arrependimento: {
+              dentro: prazoMudanca.dentro,
+              diasRestantes: prazoMudanca.diasRestantes,
+              fim: prazoMudanca.fim,
+            },
+          }
+        : null,
     })
   } catch (err) {
     console.error(
@@ -109,6 +140,7 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
       rec.set('stripe_periodo_fim', dados.periodoFim || null)
       rec.set('stripe_cancelar', false)
       rec.set('plan', dados.plano)
+      if (dados.priceId) rec.set('stripe_ultimo_price', dados.priceId)
       // início da assinatura = base do prazo de 7 dias do arrependimento
       // (CDC art. 49): só grava na PRIMEIRA ativação (renovação não reinicia
       // o prazo); fallback é created (feito na leitura).
@@ -116,6 +148,15 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
         rec.set('stripe_inicio', dados.inicio)
       } else if (!rec.getString('stripe_inicio')) {
         rec.set('stripe_inicio', new Date().toISOString())
+      }
+      if (dados.mudancaDe) {
+        // ativação de um DOWNGRADE agendado: a assinatura anterior (superior)
+        // vale até o fim do período pago — a "mudança" p/ o arrependimento é
+        // a que entra em vigor agora, voltando ao plano que acabou de terminar
+        rec.set('stripe_plano_anterior', dados.mudancaDe)
+        rec.set('stripe_mudanca_em', new Date().toISOString())
+      } else {
+        rec.set('stripe_plano_anterior', '')
       }
       $app.save(rec)
       console.log(
@@ -168,24 +209,38 @@ cronAdd('assinaturas_cron', '0 */6 * * *', () => {
             ? pendente.subscription.id
             : pendente.subscription
         let fim = null
+        let subDetalhe = null
         if (subId) {
           // catálogo do conector não tem "get subscription" por id solto: a
           // busca é customer + subscription_exposed_id
-          const st = conector('STRIPE_GET_CUSTOMERS_CUSTOMER_SUBS_SUB_EXPOSED_ID', {
+          subDetalhe = conector('STRIPE_GET_CUSTOMERS_CUSTOMER_SUBS_SUB_EXPOSED_ID', {
             customer: rec.getString('stripe_customer_id'),
             subscription_exposed_id: subId,
           })
           fim =
-            st && st.current_period_end
-              ? new Date(st.current_period_end * 1000).toISOString()
+            subDetalhe && subDetalhe.current_period_end
+              ? new Date(subDetalhe.current_period_end * 1000).toISOString()
               : null
         }
+        const metaPendente = pendente.metadata || {}
         ativarAssinatura(rec.id, {
           customerId: rec.getString('stripe_customer_id'),
           subscriptionId: subId,
           status: 'active',
           plano: pendente.metadata.plano,
           periodoFim: fim,
+          priceId:
+            subDetalhe && subDetalhe.items && subDetalhe.items.data && subDetalhe.items.data[0]
+              ? subDetalhe.items.data[0].price && subDetalhe.items.data[0].price.id
+                ? subDetalhe.items.data[0].price.id
+                : ''
+              : '',
+          // downgrade agendado no checkout: a troca vira "mudança" só quando o
+          // novo plano entra em vigor (fim do período pago do anterior)
+          mudancaDe:
+            metaPendente.trocar_de && ORDEM.indexOf(metaPendente.trocar_de) > 0
+              ? metaPendente.trocar_de
+              : null,
           // data da sessão paga = início da assinatura (prazo de 7 dias)
           inicio:
             pendente.created && Number.isFinite(Number(pendente.created))
@@ -340,9 +395,151 @@ routerAdd('POST', '/backend/v1/assinatura/checkout', (c) => {
     const email = typeof auth.email === 'function' ? auth.email() : auth.email
     if (!email) return c.json(400, { error: 'Usuário sem e-mail' })
 
-    const priceId = precoDoPlano(plano)
+    // Assinatura Stripe JÁ ATIVA? (o id local é conferido na Stripe: pode ter
+    // sido cancelada de fora) — o preço atual vem do registro (gravado na
+    // ativação e em cada mudança), sem depender do catálogo.
+    const subIdLocal = rec.getString('stripe_subscription_id') || ''
+    const statusLocal = rec.getString('stripe_status') || ''
     const customerId = clienteStripe(email, auth.getString('name'))
+    let subAtiva = null
+    if (subIdLocal && (statusLocal === 'active' || statusLocal === 'canceling')) {
+      try {
+        subAtiva = conector('STRIPE_GET_CUSTOMERS_CUSTOMER_SUBS_SUB_EXPOSED_ID', {
+          customer: customerId,
+          subscription_exposed_id: subIdLocal,
+        })
+      } catch (eSub) {
+        console.error(
+          '[assinaturas] sub local ' + subIdLocal + ' não achada na Stripe:',
+          (eSub && eSub.message) || eSub,
+        )
+        subAtiva = null
+      }
+    }
+    const subViva =
+      subAtiva && subAtiva.status === 'active' && !subAtiva.cancel_at_period_end ? subAtiva : null
 
+    // ---- UPGRADE: atualiza A ASSINATURA EXISTENTE (nunca uma segunda) ----
+    if (subViva) {
+      // item de assinatura: só pode trocar de plano quando há EXATAMENTE 1
+      // (mais de um item = assinatura legado/malformada: negamos, sem risco de
+      // apagar cobrança); o item certo também é reconhecido pelo price atual
+      const subItens = itens(
+        conector('STRIPE_LIST_SUBSCRIPTION_ITEMS', { subscription: subViva.id, limit: 100 }),
+      ).filter(function (it) {
+        return !it.cancel_at_period_end
+      })
+      let item = null
+      const priceAtual = rec.getString('stripe_ultimo_price') || ''
+      if (subItens.length === 1) {
+        item = subItens[0]
+      } else if (subItens.length > 1 && priceAtual) {
+        item = subItens.find(function (it) {
+          return it.price && it.price.id === priceAtual
+        })
+      }
+      if (!item) {
+        throw new Error(
+          'Não foi possível identificar o item da assinatura atual na Stripe — fale com o suporte para alterar o plano.',
+        )
+      }
+      if (item.price && item.price.id === priceId) {
+        return c.json(200, { modo: 'igual', plano: plano, url: '', sessionId: '' })
+      }
+
+      // proration: a Stripe cobra a DIFERENÇA proporcional ao ciclo restante
+      // (debita o upgrade agora). payment_behavior='pending_if_incomplete'
+      // garante que a cobrança só vira fatura se o cartão conseguir pagar.
+      const atualizada = conector('STRIPE_UPDATE_CUSTOMER_SUBSCRIPTION', {
+        customer: customerId,
+        subscription_exposed_id: subViva.id,
+        items: [{ id: item.id, price: priceId }],
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'pending_if_incomplete',
+        metadata: { user_id: auth.id, app: 'quitafy' },
+      })
+
+      // histórico p/ o arrependimento DA MUDANÇA (prazo de 7 dias da troca)
+      const anterior = rec.getString('stripe_plano') || planoAtual
+      rec.set('stripe_plano_anterior', anterior)
+      rec.set('stripe_mudanca_em', new Date().toISOString())
+      rec.set('stripe_plano', plano)
+      rec.set('plan', plano)
+      rec.set('stripe_ultimo_price', priceId)
+      const novoFim =
+        atualizada && atualizada.current_period_end
+          ? new Date(atualizada.current_period_end * 1000).toISOString()
+          : null
+      if (novoFim) rec.set('stripe_periodo_fim', novoFim)
+      $app.save(rec)
+
+      console.log(
+        '[assinaturas] UPGRADE na mesma assinatura: usuário ' +
+          auth.id +
+          ' de ' +
+          anterior +
+          ' p/ ' +
+          plano +
+          ' (sub ' +
+          subViva.id +
+          ', proration)',
+      )
+      return c.json(200, { modo: 'upgrade', plano: plano, url: '', sessionId: subViva.id })
+    }
+
+    // ---- DOWNGRADE (ou plano igual fora da sub viva): agendado p/ o FIM DO
+    // CICLO — nada é cobrado na hora; o cliente não perde o que pagou ----
+    if (ORDEM.indexOf(plano) <= ORDEM.indexOf(planoAtual) && planoAssinadoAtivo) {
+      const sessaoDg = conector('STRIPE_CREATE_CHECKOUT_SESSION', {
+        mode: 'subscription',
+        customer: customerId,
+        line_items: [{ price: priceId, quantity: 1 }],
+        client_reference_id: auth.id,
+        metadata: { user_id: auth.id, plano: plano, app: 'quitafy' },
+        subscription_data: {
+          metadata: {
+            user_id: auth.id,
+            plano: plano,
+            app: 'quitafy',
+            trocar_de: planoAtual,
+            aplicar_no_fim: '1',
+          },
+        },
+        success_url: base + '/planos?checkout=ok&session_id={CHECKOUT_SESSION_ID}',
+        cancel_url: base + '/planos?checkout=cancelado',
+      })
+      if (!sessaoDg || !sessaoDg.url) throw new Error('Stripe não devolveu a URL de checkout')
+
+      // agenda a parada da renovação do plano atual (vale até o fim do período
+      // pago; se o downgrade não for concluído lá, o cron ativa o plano pago)
+      if (subIdLocal && (statusLocal === 'active' || statusLocal === 'canceling')) {
+        try {
+          conector('STRIPE_UPDATE_SUBSCRIPTION', {
+            subscription_id: subIdLocal,
+            cancel_at_period_end: true,
+          })
+          rec.set('stripe_status', 'canceling')
+          rec.set('stripe_cancelar', true)
+        } catch (eAgenda) {
+          console.error(
+            '[assinaturas] downgrade: falha ao agendar fim de ' + subIdLocal + ':',
+            (eAgenda && eAgenda.message) || eAgenda,
+          )
+        }
+      }
+      $app.save(rec)
+      console.log(
+        '[assinaturas] DOWNGRADE agendado p/ fim do ciclo: usuário ' + auth.id + ' p/ ' + plano,
+      )
+      return c.json(200, {
+        modo: 'downgrade',
+        plano: plano,
+        url: sessaoDg.url,
+        sessionId: sessaoDg.id,
+      })
+    }
+
+    // ---- NOVA ASSINATURA (sem Stripe ativa ou plano de catálogo ativo) ----
     // id do usuário vai no client_reference_id E no metadata: no cron a sessão
     // pendente é achada por metadata.user_id (não há webhook configurado aqui)
     const sessao = conector('STRIPE_CREATE_CHECKOUT_SESSION', {
@@ -396,6 +593,22 @@ routerAdd('GET', '/backend/v1/assinatura/retorno', (c) => {
       rec.set('stripe_periodo_fim', dados.periodoFim || null)
       rec.set('stripe_cancelar', false)
       rec.set('plan', dados.plano)
+      if (dados.priceId) rec.set('stripe_ultimo_price', dados.priceId)
+      // Primeira ativação: início da assinatura (prazo de 7 dias do CDC) e
+      // início do ciclo de proration. Mudança de plano NÃO reseta stripe_inicio.
+      if (!rec.getString('stripe_inicio')) {
+        rec.set('stripe_inicio', dados.inicio || new Date().toISOString())
+      }
+      // Ativação de um DOWNGRADE agendado: a assinatura anterior (superior) era
+      // válida até o fim do período pago — nesse intervalo o cliente não perde
+      // o que pagou, então o "plano anterior" p/ o arrependimento da troca é o
+      // plano que acabou de terminar, e a data da mudança é agora.
+      if (dados.mudancaDe) {
+        rec.set('stripe_plano_anterior', dados.mudancaDe)
+        rec.set('stripe_mudanca_em', new Date().toISOString())
+      } else if (ORDEM.indexOf(rec.getString('stripe_plano')) >= 0) {
+        rec.set('stripe_plano_anterior', '')
+      }
       $app.save(rec)
       console.log(
         '[assinaturas] plano ' +
@@ -458,6 +671,11 @@ routerAdd('GET', '/backend/v1/assinatura/retorno', (c) => {
     const sub = typeof sessao.subscription === 'object' ? sessao.subscription : null
     const periodoFim =
       sub && sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null
+    // price da sessão: reconhece o item da assinatura no próximo upgrade
+    const priceId = primeiro && primeiro.price && primeiro.price.id ? String(primeiro.price.id) : ''
+
+    const trocarDe =
+      metaSessao.trocar_de && ORDEM.indexOf(metaSessao.trocar_de) > 0 ? metaSessao.trocar_de : null
 
     ativarAssinatura(auth.id, {
       customerId: typeof sessao.customer === 'object' ? sessao.customer.id : sessao.customer,
@@ -466,6 +684,10 @@ routerAdd('GET', '/backend/v1/assinatura/retorno', (c) => {
       status: 'active',
       plano: plano,
       periodoFim: periodoFim,
+      priceId: priceId,
+      // downgrade agendado no checkout: a troca vira "mudança" só quando o
+      // novo plano entra em vigor (fim do período pago do anterior)
+      mudancaDe: trocarDe,
       // data da sessão paga = início da assinatura (prazo de 7 dias,
       // CDC art. 49) — só grava na primeira ativação (ver ativarAssinatura)
       inicio:
