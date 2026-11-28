@@ -1,0 +1,619 @@
+/**
+ * Mockups das seções 01–04 da landing ('/'), recriando em HTML/CSS as telas
+ * REAIS do app (Início, Extrato, Cartões, Imóveis) com os mesmos textos,
+ * cores e estrutura visual — o visitante deve reconhecer o app ao cadastrar.
+ *
+ * Tokens copiados de: dashboard-home.css (hero), extract.css (extrato),
+ * Cartoes.tsx (cartão de crédito) e migração 0003 (cores das categorias).
+ * Animações: só transform/opacity, atrás de prefers-reduced-motion.
+ */
+
+/* ============ Molde comum dos "telefones" ============ */
+
+.lp-mock-fone {
+  max-width: 21rem;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.lp-fone {
+  border-radius: 1.75rem;
+  background: #fff;
+  border: 1px solid rgba(102, 57, 166, 0.16);
+  box-shadow: 0 24px 56px rgba(74, 36, 122, 0.14);
+  padding: 1rem;
+  overflow: hidden;
+}
+
+.lp-fone::before {
+  content: '';
+  display: block;
+  width: 3.25rem;
+  height: 0.25rem;
+  margin: 0 auto 0.875rem;
+  border-radius: 9999px;
+  background: rgba(31, 18, 53, 0.12);
+}
+
+.lp-fone-rodape {
+  margin-top: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(31, 18, 53, 0.08);
+}
+
+.lp-fone-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  color: rgba(31, 18, 53, 0.45);
+}
+
+.lp-fone-nav svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.lp-fone-nav.lp-nav-ativo {
+  color: #4a247a;
+  background: #f1eaf9;
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem;
+}
+
+/* ============ 01 — Início: hero do saldo + entradas e saídas ============ */
+
+/* Réplica do .finz-hero (dashboard-home.css) */
+.lp-inicio-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  padding: 1.25rem;
+  color: #fff;
+  background: linear-gradient(135deg, #7e4fc0 0%, #6639a6 55%, #5b2e96 100%);
+  box-shadow: 0 10px 30px rgba(102, 57, 166, 0.25);
+}
+
+.lp-inicio-hero::before,
+.lp-inicio-hero::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.09);
+  pointer-events: none;
+}
+
+.lp-inicio-hero::before {
+  width: 11.5rem;
+  height: 11.5rem;
+  top: -6.25rem;
+  right: -4.375rem;
+}
+
+.lp-inicio-hero::after {
+  width: 8.5rem;
+  height: 8.5rem;
+  bottom: -5rem;
+  left: -3.125rem;
+}
+
+.lp-inicio-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.lp-inicio-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.lp-inicio-ola {
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.lp-inicio-mes {
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.lp-inicio-caption {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.lp-inicio-saldo {
+  margin: 0.125rem 0 1rem;
+  font-size: 1.875rem;
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-inicio-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.lp-inicio-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 1rem;
+  padding: 0.625rem 0.75rem;
+  min-width: 0;
+}
+
+.lp-inicio-stat-icone {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lp-inicio-stat-icone svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.lp-inicio-stat-icone.lp-in {
+  background: rgba(52, 211, 153, 0.28);
+  color: #6ee7b7;
+}
+
+.lp-inicio-stat-icone.lp-out {
+  background: rgba(251, 113, 133, 0.24);
+  color: #fda4af;
+}
+
+.lp-inicio-stat-texto {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.lp-inicio-stat-rotulo {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.lp-inicio-stat-valor {
+  font-size: 0.875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-inicio-stat-valor.lp-in {
+  color: #6ee7b7;
+}
+
+.lp-inicio-stat-valor.lp-out {
+  color: #fda4af;
+}
+
+/* ============ 03 — Extrato: Entradas/Saídas do mês ============ */
+
+/* Réplica do .finz-extract-item (extract.css) */
+.lp-extrato-card {
+  border-radius: 1.25rem;
+  background: #fff;
+  border: 1px solid #e4daf3;
+  box-shadow:
+    0 1px 2px rgba(31, 20, 56, 0.04),
+    0 4px 16px rgba(31, 20, 56, 0.06);
+  padding: 1rem;
+}
+
+.lp-extrato-item + .lp-extrato-item {
+  margin-top: 0.875rem;
+}
+
+.lp-extrato-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.lp-extrato-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #4a1f7a;
+}
+
+.lp-extrato-mais {
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f2eafd;
+  color: #6639a6;
+}
+
+.lp-extrato-mais svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.lp-extrato-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border-bottom: 1px solid #e4daf3;
+  font-size: 0.875rem;
+}
+
+.lp-extrato-linha:last-of-type {
+  border-bottom: none;
+}
+
+.lp-extrato-linha strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1f2937;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.lp-extrato-valor {
+  flex-shrink: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-extrato-valor.lp-verde {
+  color: #007505;
+}
+
+.lp-extrato-valor.lp-vermelho {
+  color: #b20000;
+}
+
+.lp-extrato-total {
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lp-extrato-total span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #52678f;
+}
+
+.lp-extrato-total strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #0065c1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 03/04 — Donut de categorias ============ */
+
+.lp-donut-titulo {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 900;
+  color: #1f1438;
+}
+
+.lp-donut {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.lp-donut-anel {
+  position: relative;
+  flex-shrink: 0;
+  width: 8.75rem;
+  height: 8.75rem;
+}
+
+.lp-donut-anel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.lp-donut-centro {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+.lp-donut-centro small {
+  font-size: 0.5625rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.lp-donut-centro strong {
+  font-size: 0.8125rem;
+  font-weight: 900;
+  color: #1f1438;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-donut-centro em {
+  font-style: normal;
+  font-size: 0.5rem;
+  color: #6639a6;
+  font-weight: 500;
+  margin-top: 0.125rem;
+}
+
+.lp-donut-legenda {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.lp-donut-legenda li {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #1f1438;
+  min-width: 0;
+}
+
+.lp-donut-legenda i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.lp-donut-legenda span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-donut-legenda strong {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  color: #1f1438;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 02 — Cartões: visual do cartão + fatura ============ */
+
+/* Réplica do .finz-cc (dashboard-home.css) e do cartão de Cartoes.tsx */
+.lp-cartao-visual {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 1rem;
+  color: #fff;
+  background: linear-gradient(135deg, #7e4fc0 0%, #6639a6 55%, #5b2e96 100%);
+}
+
+.lp-cartao-visual::before {
+  content: '';
+  position: absolute;
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.09);
+  top: -4rem;
+  right: -3rem;
+  pointer-events: none;
+}
+
+.lp-cartao-visual > * {
+  position: relative;
+  z-index: 1;
+}
+
+.lp-cartao-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.875rem;
+}
+
+.lp-cartao-chip {
+  width: 2.25rem;
+  height: 1.625rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.15));
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.lp-cartao-bandeira {
+  font-size: 0.625rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+}
+
+.lp-cartao-rotulo {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.lp-cartao-valor {
+  display: block;
+  margin: 0.125rem 0 0.5rem;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-cartao-nome {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.lp-cartao-recentes {
+  margin-top: 0.875rem;
+  border-top: 1px solid rgba(31, 18, 53, 0.08);
+  padding-top: 0.625rem;
+}
+
+.lp-cartao-recentes-titulo {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.lp-cartao-recentes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lp-cartao-recentes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2rem;
+  border-bottom: 1px solid #f1edf7;
+  font-size: 0.75rem;
+}
+
+.lp-cartao-recentes li:last-child {
+  border-bottom: none;
+}
+
+.lp-cartao-recentes li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1f1438;
+}
+
+.lp-cartao-recentes li strong {
+  flex-shrink: 0;
+  color: #1f1438;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 04 — Imóveis com INCC ============ */
+
+.lp-imovel-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.625rem;
+}
+
+.lp-imovel-nome {
+  font-size: 0.875rem;
+  font-weight: 900;
+  color: #1f1438;
+}
+
+.lp-imovel-selo {
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: #f1eaf9;
+  color: #4a247a;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.lp-imovel-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  border-bottom: 1px solid #e4daf3;
+  font-size: 0.8125rem;
+}
+
+.lp-imovel-linha:last-of-type {
+  border-bottom: none;
+}
+
+.lp-imovel-linha span {
+  color: #52678f;
+}
+
+.lp-imovel-linha strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #1f1438;
+}
+
+.lp-imovel-linha strong.lp-verde {
+  color: #007505;
+}
+
+/* O reveal dos mockups fica por conta do wrapper .lp-mock.lp-reveal em
+ * landing.css — aqui nada anima por conta própria (zero reflow extra). */

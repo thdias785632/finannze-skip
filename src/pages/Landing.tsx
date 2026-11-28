@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ArrowDown, Clock, Wallet, Repeat, ChartPie, Building2 } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowDown,
+  Clock,
+  Repeat,
+  ChartPie,
+  Building2,
+  CreditCard,
+  ArrowLeftRight,
+} from 'lucide-react'
 import { useRastroPontos } from './useRastroPontos'
 import { useCampoParticulas } from './useCampoParticulas'
+import { MockInicio, MockCartao, MockDonut, MockExtrato, MockImovel } from './LandingMocks'
 import './landing.css'
+import './landing-mocks.css'
 
 const HERO_LINHA_1 = 'SEU DINHEIRO'
 const HERO_LINHA_2 = 'SEM CAOS.'
@@ -23,30 +34,30 @@ interface Secao {
   numero: string
   titulo: string
   texto: string
-  icone: typeof Wallet
+  icone: typeof Repeat
 }
 
 const SECOES: Secao[] = [
   {
     numero: '01',
-    titulo: 'Contas e saldo',
+    titulo: 'Saldo do mês',
     texto:
-      'Carteira, banco e cartão de crédito, cada um com o saldo do momento. Tudo em uma tela, sem surpresa na fatura e sem conta esquecida.',
-    icone: Wallet,
+      'Saldo total em destaque, com entradas e saídas do mês a um olhar. Lançou uma despesa, o saldo atualiza na hora — nada de planilha.',
+    icone: ChartPie,
   },
   {
     numero: '02',
-    titulo: 'Transações e recorrentes',
+    titulo: 'Cartões',
     texto:
-      'Aluguel, streaming, academia: cadastre a despesa fixa uma vez e ela se repete todo mês sozinha. O resto é lançar em segundos e seguir a vida.',
-    icone: Repeat,
+      'Cadastre o cartão com o dia de fechamento e a fatura se separa do mês sozinha: compras depois do fechamento caem na fatura seguinte, sem conta errada.',
+    icone: CreditCard,
   },
   {
     numero: '03',
     titulo: 'Extrato e categorias',
     texto:
-      'Extrato completo do mês e um gráfico de donut que mostra exatamente para onde seu dinheiro foi — por categoria, sem enrolação.',
-    icone: ChartPie,
+      'Extrato completo do mês — entradas e saídas linha a linha — e um gráfico de donut que mostra exatamente para onde seu dinheiro foi, por categoria.',
+    icone: ArrowLeftRight,
   },
   {
     numero: '04',
@@ -236,103 +247,20 @@ export default function Landing() {
               <p className="lp-secao-texto">{texto}</p>
             </div>
 
-            {/* Mock de tela por seção (decorativo) */}
+            {/* Mocks fiéis às telas reais do app (réplica em HTML/CSS) */}
             <div
               className="lp-mock lp-reveal"
               style={{ '--reveal-delay': '120ms' } as React.CSSProperties}
             >
-              {numero === '01' && (
-                <>
-                  <div className="lp-card-mock">
-                    <p className="lp-mock-rotulo">Carteira</p>
-                    <p className="lp-mock-valor">R$ 480,00</p>
-                    <div className="lp-mock-linha">
-                      <span>Dinheiro em mãos</span>
-                      <span className="lp-mock-tag">em dia</span>
-                    </div>
-                  </div>
-                  <div className="lp-card-mock lp-card-mock-strong">
-                    <p className="lp-mock-rotulo">Banco</p>
-                    <p className="lp-mock-valor">R$ 3.214,90</p>
-                    <div className="lp-mock-linha">
-                      <span>Conta corrente</span>
-                      <span className="lp-mock-tag">saldo atual</span>
-                    </div>
-                  </div>
-                  <div className="lp-card-mock">
-                    <p className="lp-mock-rotulo">Cartão de crédito</p>
-                    <p className="lp-mock-valor">R$ 756,30</p>
-                    <div className="lp-mock-linha">
-                      <span>Fatura de maio</span>
-                      <span className="lp-mock-tag">fecha em 12 dias</span>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {numero === '02' && (
-                <>
-                  <div className="lp-card-mock">
-                    <div className="lp-mock-linha">
-                      <strong>Aluguel</strong>
-                      <span>R$ 1.200,00 · todo dia 5</span>
-                    </div>
-                  </div>
-                  <div className="lp-card-mock">
-                    <div className="lp-mock-linha">
-                      <strong>Streaming de música</strong>
-                      <span>R$ 21,90 · todo dia 18</span>
-                    </div>
-                  </div>
-                  <div className="lp-card-mock lp-card-mock-strong">
-                    <div className="lp-mock-linha">
-                      <strong>Academia</strong>
-                      <span>R$ 99,00 · todo dia 10</span>
-                    </div>
-                    <div className="lp-mock-linha">
-                      <span className="lp-mock-tag">se repete sozinho todo mês</span>
-                    </div>
-                  </div>
-                </>
-              )}
-
+              {numero === '01' && <MockInicio />}
+              {numero === '02' && <MockCartao />}
               {numero === '03' && (
-                <div className="lp-card-mock">
-                  <p className="lp-mock-rotulo">Maio por categoria</p>
-                  <p className="lp-mock-valor">R$ 2.436,20</p>
-                  <div className="lp-mock-linha">
-                    <strong>Mercado</strong>
-                    <span>32% · R$ 780,00</span>
-                  </div>
-                  <div className="lp-mock-linha">
-                    <strong>Transporte</strong>
-                    <span>18% · R$ 440,00</span>
-                  </div>
-                  <div className="lp-mock-linha">
-                    <strong>Lazer</strong>
-                    <span>11% · R$ 268,00</span>
-                  </div>
-                  <div className="lp-mock-linha">
-                    <strong>Outros</strong>
-                    <span>39%</span>
-                  </div>
-                </div>
+                <>
+                  <MockExtrato />
+                  <MockDonut />
+                </>
               )}
-
-              {numero === '04' && (
-                <div className="lp-card-mock lp-card-mock-strong">
-                  <p className="lp-mock-rotulo">Apartamento 104 — planta</p>
-                  <p className="lp-mock-valor">R$ 289.400,00</p>
-                  <div className="lp-mock-linha">
-                    <span>Saldo a pagar</span>
-                    <span className="lp-mock-tag">corrigido pelo INCC</span>
-                  </div>
-                  <div className="lp-mock-linha">
-                    <span>Próxima parcela</span>
-                    <strong>R$ 1.850,00</strong>
-                  </div>
-                </div>
-              )}
+              {numero === '04' && <MockImovel />}
             </div>
           </section>
         ))}
