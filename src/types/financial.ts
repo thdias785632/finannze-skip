@@ -37,6 +37,12 @@ export interface Cartao {
    * Os meses seguintes voltam ao dia padrão `dia_vencimento`.
    */
   fechamento_ajustado?: string
+  /**
+   * Quando a fatura entra no extrato: 'fechamento' (padrão) = no mês em que
+   * ela FECHA; 'abertura' = no mês em que o ciclo se ABRE (decidido por
+   * contagem de dias do ciclo em cada mês).
+   */
+  mes_referencia_fatura?: 'fechamento' | 'abertura'
   cor?: string
   created: string
   updated: string

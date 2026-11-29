@@ -4,22 +4,26 @@
  * Cartões, Dashboard, edição de transação e PDF).
  *
  * Vocabulário (o mesmo que o usuário vê na tela de Cartões):
- *  - DIA DE FECHAMENTO: o dia do mês em que a fatura fecha (cartao.dia_vencimento).
- *  - Fatura do "mês de fechamento" M: captura os gastos de M que foram feitos
- *    ANTES do dia de fechamento (do dia 1 até dia-1).
- *  - Fatura do "mês seguinte" M+1: captura os gastos DO dia de fechamento em diante.
+ *  - DIA DE FECHAMENTO: o dia do mês em que a fatura fecha (cartao.dia_vencimento,
+ *    agora 1-31; quando o dia não existe no mês — 29/30/31 em fevereiro etc. —
+ *    vale o último dia do mês).
+ *  - CICLO da fatura do mês de fechamento M: vai do dia seguinte ao fechamento
+ *    de M-1 até o fechamento de M (ex.: fechamento dia 3 → ciclo de 04/11 a 03/12).
+ *  - MÊS DE ABERTURA do ciclo: o mês em que o ciclo começa (M-1, no exemplo).
  *
- * A partir da 0.0.117 a fatura cobre o CICLO de dias entre dois fechamentos:
- * o mês de referência M exibe o ciclo que VAI ATÉ o fechamento de M
- * (aberto no fechamento do mês anterior). Nada de janelas fixas de 28 dias.
+ * Inteligência de contagem de dias (regra do dono, 0.0.117): com a opção
+ * "mês de abertura", a fatura só entra no extrato do mês em que o ciclo ABRE
+ * quando a maioria dos dias do ciclo cai nele. Fechamento dia 3 → ciclo
+ * 04/11–03/12 tem 27 dias em novembro e 3 em dezembro → fatura de novembro.
+ * Fechamento dia 28 → ciclo 29/11–28/12 tem 2 dias em novembro e 28 em
+ * dezembro → fatura de dezembro (não faz sentido aparecer no mês 1 com 2 dias).
  *
- * Duas configurações por cartão gravadas no banco:
- *  - dia_vencimento: dia do fechamento (1-31; fev/abril sem o dia → último dia).
+ * Configurações por cartão gravadas no banco:
+ *  - dia_vencimento: dia do fechamento (1-31).
  *  - mes_referencia_fatura: quando a fatura entra no extrato:
  *      'fechamento' (padrão) → a fatura entra no mês em que ela FECHA
- *      'abertura'            → a fatura entra no mês em que ela se ABRE
- *    (equivalente ao dia de fechamento caindo no mês seguinte — a antiga
- *    regra de "cai na fatura do mês seguinte").
+ *      'abertura'            → a fatura entra no mês em que o ciclo se ABRE
+ *                              (com a contagem de dias acima decidindo)
  */
 
 export const DIAS_MES_MAX = 31
@@ -42,32 +46,15 @@ export const diaFechamentoValido = (dia: number): boolean =>
 export const diaFechamentoNoMes = (diaEscolhido: number, mes: string): number =>
   Math.min(Math.max(1, Math.round(diaEscolhido)), diasNoMes(mes))
 
-/** Soma n meses a "YYYY-MM" (com clamp de dia, ex.: 31/01 + 1 mês = 28/02). */
+/** Soma n meses a "YYYY-MM" (sem clamp de dia — trabalha só com ano/mês). */
 export const somaMes = (mes: string, n: number): string => {
   const [ano, m] = mes.split('-').map(Number)
   const d = new Date(ano, m - 1 + n, 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-const mesNum = (mes: string): number => {
-  // Distância em meses a partir de 0000-01, para comparar "antes/depois"
-  // sem depender de fuso: 2025-12 → 24131.
-  const [ano, m] = mes.split('-').map(Number)
-  return ano * 12 + (m - 1)
-}
-
-/**
- * Mês (YYYY-MM) do EXTRATO em que a fatura de um cartão aparece, dado o mês
- * em que ela fecha. Com 'fechamento' é o próprio mês; com 'abertura' é o
- * mês anterior (a fatura que fecha em novembro abriu em outubro).
- */
-export const mesExtratoDaFatura = (
-  cartao: Pick<CartaoConfig, 'mes_referencia_fatura'>,
-  mesFechamento: string,
-): string =>
-  cartao.mes_referencia_fatura === 'abertura' ? somaMes(mesFechamento, -1) : mesFechamento
-
 export interface CartaoConfig {
+  id: string
   /** Dia do fechamento escolhido (1-31). */
   dia_vencimento: number
   /** Ajuste pontual do fechamento — data completa "YYYY-MM-DD" (um mês só). */
@@ -99,9 +86,25 @@ export const dataAjusteVigente = (cartao: CartaoConfig, mes: string): string | n
     : null
 }
 
-/** Compara "YYYY-MM-DD" strings (lexicográfico — seguro para ISO). */
-const antesDe = (data: string, data2: string): boolean => data.slice(0, 10) < data2.slice(0, 10)
-const mesmoDia = (data: string, data2: string): boolean => data.slice(0, 10) === data2.slice(0, 10)
+/**
+ * Mês (YYYY-MM) do EXTRATO em que a fatura de um cartão aparece, dado o mês
+ * em que ela fecha. Com 'fechamento' é o próprio mês. Com 'abertura' é o mês
+ * em que o ciclo se abre — CONTANDO OS DIAS do ciclo em cada mês e ficando
+ * com o mês que contém a maioria (ver comentário do cabeçalho).
+ */
+export const mesExtratoDaFatura = (cartao: CartaoConfig, mesFechamento: string): string => {
+  if (cartao.mes_referencia_fatura !== 'abertura') return mesFechamento
+  const mesAbertura = somaMes(mesFechamento, -1)
+  // Dias do ciclo no mês de abertura: do dia seguinte ao fechamento de
+  // M-1 até o fim daquele mês.
+  const fechAbertura = dataFechamentoDoMes(cartao, mesAbertura)
+  const diasNoMesAbertura = diasNoMes(mesAbertura) - fechAbertura.dia
+  // Dias do ciclo no mês de fechamento: do dia 1 até o dia do fechamento.
+  const fechFechamento = dataFechamentoDoMes(cartao, mesFechamento)
+  const diasNoMesFechamento = fechFechamento.dia
+  // Empate → mês de abertura (preferência escolhida pelo usuário).
+  return diasNoMesAbertura >= diasNoMesFechamento ? mesAbertura : mesFechamento
+}
 
 /**
  * Em que fatura (mês de FECHAMENTO, YYYY-MM) cai uma compra feita em `data`
@@ -127,7 +130,7 @@ export const mesDaFatura = (
     { data: string; tipo: string; cartao_id?: string },
     'data' | 'tipo' | 'cartao_id'
   >,
-  cartoes: (CartaoConfig & Pick<CartaoConfig, 'dia_vencimento'>)[],
+  cartoes: CartaoConfig[],
 ): string => {
   const d = transacao.data.slice(0, 10)
   if (transacao.tipo === 'despesa' && transacao.cartao_id) {
@@ -144,8 +147,9 @@ export const mesDaFatura = (
 
 /**
  * Rótulo da fatura no cartão, com a preferência de mês de referência:
- * com 'abertura', a fatura que fecha em 2026-01 aparece como "fatura de
- * dezembro/2025"; com 'fechamento', como "fatura de janeiro/2026".
+ * com 'abertura', a fatura que fecha em 2026-01 pode aparecer como
+ * "fatura de dezembro/2025" (quando a maioria do ciclo cai em dezembro);
+ * com 'fechamento', como "fatura de janeiro/2026".
  */
 export const rotuloFaturaDoCartao = (cartao: CartaoConfig, mesFechamento: string): string => {
   const mes = mesExtratoDaFatura(cartao, mesFechamento)
