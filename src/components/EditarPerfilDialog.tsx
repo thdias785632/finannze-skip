@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar'
+import { useNavigate } from 'react-router-dom'
+import { toast as toastSonner } from 'sonner'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { salvarPerfil, excluirConta, urlAvatar, type PerfilForm } from '@/services/perfil'
@@ -39,6 +41,7 @@ interface Props {
  */
 export const EditarPerfilDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   const { user, refresh, logout } = useAuth()
+  const navigate = useNavigate()
   const { toast } = useToast()
   const inputArquivoRef = useRef<HTMLInputElement>(null)
 
@@ -50,6 +53,7 @@ export const EditarPerfilDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   const [salvando, setSalvando] = useState(false)
   const [dialogExcluir, setDialogExcluir] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
+  const [erroExcluir, setErroExcluir] = useState<string | null>(null)
 
   useEffect(() => {
     if (open && user) {
@@ -58,6 +62,7 @@ export const EditarPerfilDialog: React.FC<Props> = ({ open, onOpenChange }) => {
       setAvatar(null)
       setPreview(null)
       setRemoverAvatar(false)
+      setErroExcluir(null)
     }
   }, [open, user])
 
@@ -128,21 +133,22 @@ export const EditarPerfilDialog: React.FC<Props> = ({ open, onOpenChange }) => {
 
   const confirmarExclusao = async () => {
     setExcluindo(true)
+    setErroExcluir(null)
     try {
       await excluirConta(user)
-      logout()
-      toast({ title: 'Conta excluída', description: 'Sentiremos sua falta. Até logo!' })
     } catch (err) {
-      toast({
-        variant: 'destructive',
-        title: 'Erro ao excluir',
-        description: (err as Error).message,
-      })
-    } finally {
+      // Falha: a confirmação continua aberta com a mensagem, para a pessoa tentar de novo.
+      setErroExcluir((err as Error).message || 'Não foi possível excluir a conta. Tente novamente.')
       setExcluindo(false)
-      setDialogExcluir(false)
-      onOpenChange(false)
+      return
     }
+    // Conta apagada: encerra a sessão local e leva para a tela de login.
+    setExcluindo(false)
+    setDialogExcluir(false)
+    onOpenChange(false)
+    logout()
+    navigate('/auth', { replace: true })
+    toastSonner.success('Conta excluída. Sentiremos sua falta!')
   }
 
   return (
@@ -280,6 +286,11 @@ export const EditarPerfilDialog: React.FC<Props> = ({ open, onOpenChange }) => {
               Isso apaga permanentemente sua conta e todos os seus dados — transações, cartões,
               imóveis, grupos e divisões. Não tem como desfazer.
             </AlertDialogDescription>
+            {erroExcluir && (
+              <p role="alert" className="text-sm font-medium text-red-600">
+                {erroExcluir}
+              </p>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={excluindo}>Cancelar</AlertDialogCancel>
