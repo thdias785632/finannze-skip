@@ -40,7 +40,7 @@ export const NewTransactionPage: React.FC = () => {
     (location.state as { from?: string } | null)?.from &&
     typeof (location.state as { from?: string }).from === 'string'
       ? ((location.state as { from?: string }).from as string)
-      : '/'
+      : '/dashboard'
 
   const [modo, setModo] = useState<Modo>('saida')
   const [aba, setAba] = useState<AbaSaida>('cartao')

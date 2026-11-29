@@ -12,10 +12,10 @@ export const BottomNav: React.FC = () => {
 
   const navItems = [
     {
-      to: '/',
+      to: '/dashboard',
       label: 'Início',
       icon: LayoutDashboard,
-      active: location.pathname === '/',
+      active: location.pathname === '/dashboard',
     },
     {
       to: '/extrato',

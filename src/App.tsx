@@ -14,6 +14,7 @@ import { VerComoClienteProvider, useVerComoCliente } from '@/context/VerComoClie
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { AdminLayout } from '@/components/AdminNav'
 import ScrollToTop from '@/components/ScrollToTop'
+import { LogoLoader } from '@/components/LogoLoader'
 
 import Landing from './pages/Landing'
 import Auth from './pages/Auth'
@@ -102,6 +103,29 @@ function ClienteRoute() {
   return <Outlet />
 }
 
+/**
+ * Rota '/': landing pública só para visitantes. Usuário logado que abre '/'
+ * cai direto no app (dashboard, ou painel admin sem "ver como cliente").
+ */
+function RaizRoute() {
+  const { user, loading } = useAuth()
+  const { verComoCliente } = useVerComoCliente()
+
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#1A0E2E]">
+        <LogoLoader size={64} />
+      </div>
+    )
+  }
+
+  if (user) {
+    return <Navigate to={user.is_admin && !verComoCliente ? '/admin' : '/dashboard'} replace />
+  }
+
+  return <Landing />
+}
+
 function App() {
   return (
     <Router>
@@ -112,7 +136,7 @@ function App() {
           <Toaster />
           <Routes>
             {/* '/' = landing pública (ponto de entrada de anúncios); '/auth' = login/cadastro */}
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={<RaizRoute />} />
             <Route path="/auth" element={<Auth />} />
             <Route element={<ProtectedRoute />}>
               {/* --- Painel admin (interface separada, sem nada de cliente) --- */}
