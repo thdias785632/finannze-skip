@@ -2,13 +2,13 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Bot,
+  GraduationCap,
   HelpCircle,
   LayoutDashboard,
   LogOut,
   Pencil,
   Tag,
   UserRoundCheck,
-  LifeBuoy,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -27,7 +27,7 @@ import { ContatoModal } from '@/components/ContatoModal'
 import { urlAvatar } from '@/services/perfil'
 
 /**
- * Menu do perfil no header: editar perfil, ajuda (agente de suporte),
+ * Menu do perfil no header: editar perfil, tutorial, planos,
  * atendimentos (SÓ admin, e some no modo "ver como cliente"), toggle
  * "Ver como cliente" (admin), contato e sair.
  */
@@ -78,8 +78,8 @@ export function PerfilMenu() {
             <Pencil className="mr-2 h-4 w-4" /> Editar perfil
           </DropdownMenuItem>
 
-          <DropdownMenuItem onSelect={() => navigate('/ajuda')}>
-            <LifeBuoy className="mr-2 h-4 w-4" /> Ajuda
+          <DropdownMenuItem onSelect={() => navigate('/tutorial')}>
+            <GraduationCap className="mr-2 h-4 w-4" /> Tutorial
           </DropdownMenuItem>
 
           <DropdownMenuItem onSelect={() => navigate('/planos')}>
