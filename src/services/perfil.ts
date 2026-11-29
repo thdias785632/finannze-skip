@@ -11,22 +11,6 @@ export function urlAvatar(avatar: string | undefined, userId: string): string | 
   })
 }
 
-/**
- * Lê da rota pública GET /backend/v1/config/contato o link de WhatsApp que o
- * dono do app configura no secret WHATSAPP_CONTATO_URL (secrets não chegam ao
- * front). Sem secret configurado, resolve `null` e a opção Contato some.
- */
-export async function buscarUrlContato(): Promise<string | null> {
-  try {
-    const resp = await fetch(`${BASE}/backend/v1/config/contato`)
-    if (!resp.ok) return null
-    const corpo: { contato?: string | null } = await resp.json()
-    return corpo.contato || null
-  } catch {
-    return null
-  }
-}
-
 /** Dados de perfil editáveis, já achatados para o formulário. */
 export interface PerfilForm {
   nome: string
