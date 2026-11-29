@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { BottomNav } from '@/components/BottomNav'
 import { LogoLoader } from '@/components/LogoLoader'
+import { DIAS_MES_MAX, diaFechamentoValido } from '@/lib/faturas'
 import { transacoesService, mesDaFatura, rotuloFatura } from '@/services/transacoes'
 import { cartoesService } from '@/services/cartoes'
 import { ajusteFechamentoDoMes, salvarAjusteFechamento } from '@/services/fechamentoAjuste'
@@ -31,12 +32,14 @@ export const CartoesPage: React.FC = () => {
   // Formulário de novo cartão
   const [nomeCartao, setNomeCartao] = useState('')
   const [diaFech, setDiaFech] = useState('10')
+  const [mesRefNovo, setMesRefNovo] = useState<'fechamento' | 'abertura'>('fechamento')
   const [saving, setSaving] = useState(false)
 
-  // Edição de cartão existente (nome + dia de fechamento)
+  // Edição de cartão existente (nome + dia de fechamento + mês de referência)
   const [editandoId, setEditandoId] = useState<string | null>(null)
   const [nomeEdicao, setNomeEdicao] = useState('')
   const [diaFechEdicao, setDiaFechEdicao] = useState('10')
+  const [mesRefEdicao, setMesRefEdicao] = useState<'fechamento' | 'abertura'>('fechamento')
   const [savingEdicao, setSavingEdicao] = useState(false)
 
   // Ajuste pontual do fechamento (só para o mês atual)
@@ -78,15 +81,20 @@ export const CartoesPage: React.FC = () => {
       toast({ variant: 'destructive', title: 'Informe o nome do cartão' })
       return
     }
-    if (!dia || dia < 1 || dia > 28) {
-      toast({ variant: 'destructive', title: 'Dia de fechamento deve ser entre 1 e 28' })
+    if (!diaFechamentoValido(dia)) {
+      toast({ variant: 'destructive', title: 'Dia de fechamento deve ser entre 1 e 31' })
       return
     }
     setSaving(true)
     try {
-      await cartoesService.create({ nome: nomeCartao.trim(), dia_vencimento: dia })
+      await cartoesService.create({
+        nome: nomeCartao.trim(),
+        dia_vencimento: dia,
+        mes_referencia_fatura: mesRefNovo,
+      })
       setNomeCartao('')
       setDiaFech('10')
+      setMesRefNovo('fechamento')
       setShowAdd(false)
       toast({ title: 'Cartão adicionado' })
       await load()
@@ -105,6 +113,7 @@ export const CartoesPage: React.FC = () => {
     setEditandoId(cartao.id)
     setNomeEdicao(cartao.nome)
     setDiaFechEdicao(String(cartao.dia_vencimento))
+    setMesRefEdicao(cartao.mes_referencia_fatura || 'fechamento')
   }
 
   const salvarEdicaoCartao = async () => {
@@ -114,13 +123,17 @@ export const CartoesPage: React.FC = () => {
       toast({ variant: 'destructive', title: 'Informe o nome do cartão' })
       return
     }
-    if (!dia || dia < 1 || dia > 28) {
-      toast({ variant: 'destructive', title: 'Dia de fechamento deve ser entre 1 e 28' })
+    if (!diaFechamentoValido(dia)) {
+      toast({ variant: 'destructive', title: 'Dia de fechamento deve ser entre 1 e 31' })
       return
     }
     setSavingEdicao(true)
     try {
-      await cartoesService.update(editandoId, { nome: nomeEdicao.trim(), dia_vencimento: dia })
+      await cartoesService.update(editandoId, {
+        nome: nomeEdicao.trim(),
+        dia_vencimento: dia,
+        mes_referencia_fatura: mesRefEdicao,
+      })
       setEditandoId(null)
       toast({ title: 'Cartão atualizado' })
       await load()
@@ -139,8 +152,8 @@ export const CartoesPage: React.FC = () => {
   const salvarAjuste = async () => {
     if (!cartaoAjuste) return
     const dia = Number(diaAjuste)
-    if (!dia || dia < 1 || dia > 28) {
-      toast({ variant: 'destructive', title: 'Dia de fechamento deve ser entre 1 e 28' })
+    if (!diaFechamentoValido(dia)) {
+      toast({ variant: 'destructive', title: 'Dia de fechamento deve ser entre 1 e 31' })
       return
     }
     setSavingAjuste(true)
@@ -240,19 +253,29 @@ export const CartoesPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-gray-600">Dia do fechamento *</label>
+                <label htmlFor="dia-fech-novo" className="text-xs font-semibold text-gray-600">
+                  Dia do fechamento *
+                </label>
                 <input
+                  id="dia-fech-novo"
                   type="number"
+                  inputMode="numeric"
                   min={1}
-                  max={28}
+                  max={DIAS_MES_MAX}
                   value={diaFech}
                   onChange={(e) => setDiaFech(e.target.value)}
                   className="w-full mt-1 rounded-xl border border-[#ECE6F2] bg-[#FAF8FC] px-3 py-2.5 text-sm outline-none focus:border-[#6639A6]"
                 />
                 <p className="text-[11px] text-gray-400 mt-1">
-                  Compras feitas a partir desse dia caem na fatura do mês seguinte.
+                  Compras feitas a partir desse dia caem na fatura do mês seguinte. Dias 29, 30 e 31
+                  valem como o último dia nos meses menores.
                 </p>
               </div>
+              <MesReferenciaField
+                idPrefixo="mes-ref-novo"
+                valor={mesRefNovo}
+                onChange={setMesRefNovo}
+              />
               <button
                 onClick={() => void salvarCartao()}
                 disabled={saving}
@@ -353,23 +376,34 @@ export const CartoesPage: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-gray-600">
+                        <label
+                          htmlFor="dia-fech-edicao"
+                          className="text-xs font-semibold text-gray-600"
+                        >
                           Dia do fechamento *
                         </label>
                         <input
+                          id="dia-fech-edicao"
                           type="number"
+                          inputMode="numeric"
                           min={1}
-                          max={28}
+                          max={DIAS_MES_MAX}
                           value={diaFechEdicao}
                           onChange={(e) => setDiaFechEdicao(e.target.value)}
                           className="w-full mt-1 rounded-xl border border-[#ECE6F2] bg-[#FAF8FC] px-3 py-2.5 text-sm outline-none focus:border-[#6639A6]"
                         />
                         <p className="text-[11px] text-gray-400 mt-1">
                           A partir de agora, compras feitas a partir desse dia caem na fatura do mês
-                          seguinte. Lançamentos já feitos não mudam de fatura — a nova data vale só
-                          para os próximos.
+                          seguinte. Dias 29, 30 e 31 valem como o último dia nos meses menores.
+                          Lançamentos já feitos não mudam de fatura — a nova data vale só para os
+                          próximos.
                         </p>
                       </div>
+                      <MesReferenciaField
+                        idPrefixo="mes-ref-edicao"
+                        valor={mesRefEdicao}
+                        onChange={setMesRefEdicao}
+                      />
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
@@ -408,13 +442,18 @@ export const CartoesPage: React.FC = () => {
                     </div>
                     <div className="space-y-3">
                       <div>
-                        <label className="text-xs font-semibold text-gray-600">
+                        <label
+                          htmlFor="dia-fech-ajuste"
+                          className="text-xs font-semibold text-gray-600"
+                        >
                           Dia do fechamento de {rotuloFatura(mesAtual)}
                         </label>
                         <input
+                          id="dia-fech-ajuste"
                           type="number"
+                          inputMode="numeric"
                           min={1}
-                          max={28}
+                          max={DIAS_MES_MAX}
                           value={diaAjuste}
                           onChange={(e) => setDiaAjuste(e.target.value)}
                           className="w-full mt-1 rounded-xl border border-[#ECE6F2] bg-[#FAF8FC] px-3 py-2.5 text-sm outline-none focus:border-[#6639A6]"
@@ -511,6 +550,66 @@ export const CartoesPage: React.FC = () => {
 
       <BottomNav />
     </div>
+  )
+}
+
+/**
+ * Seletor "mês de início / mês final" da fatura (campo mes_referencia_fatura
+ * do cartão): define em qual mês do extrato a fatura aparece.
+ */
+const MesReferenciaField: React.FC<{
+  idPrefixo: string
+  valor: 'fechamento' | 'abertura'
+  onChange: (v: 'fechamento' | 'abertura') => void
+}> = ({ idPrefixo, valor, onChange }) => {
+  const opcoes: Array<{ valor: 'fechamento' | 'abertura'; titulo: string; texto: string }> = [
+    {
+      valor: 'fechamento',
+      titulo: 'Mês final (fechamento)',
+      texto: 'A fatura entra no extrato do mês em que ela FECHA.',
+    },
+    {
+      valor: 'abertura',
+      titulo: 'Mês de início (abertura)',
+      texto:
+        'A fatura entra no extrato do mês em que o ciclo se ABRE — vale quando a maioria dos ' +
+        'dias do ciclo cai nesse mês.',
+    },
+  ]
+  return (
+    <fieldset>
+      <legend className="text-xs font-semibold text-gray-600">Fatura entra no extrato *</legend>
+      <div className="mt-1 space-y-2">
+        {opcoes.map((op) => {
+          const id = `${idPrefixo}-${op.valor}`
+          return (
+            <label
+              key={op.valor}
+              htmlFor={id}
+              className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 cursor-pointer transition ${
+                valor === op.valor
+                  ? 'border-[#6639A6] bg-[#F6F3FB]'
+                  : 'border-[#ECE6F2] bg-[#FAF8FC]'
+              }`}
+            >
+              <input
+                id={id}
+                type="radio"
+                name={idPrefixo}
+                value={op.valor}
+                checked={valor === op.valor}
+                onChange={() => onChange(op.valor)}
+                className="mt-0.5 accent-[#6639A6]"
+              />
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-[#1F1438]">{op.titulo}</span>
+                <span className="block text-[11px] text-gray-500">{op.texto}</span>
+              </span>
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
   )
 }
 

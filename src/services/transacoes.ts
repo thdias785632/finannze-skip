@@ -1,41 +1,30 @@
 import pb from '@/lib/pocketbase/client'
 import type { Transacao, TipoTransacao, Cartao, TransacaoDivisao } from '@/types/financial'
 import { gruposService } from '@/services/grupos'
+import { mesDaFatura as mesDaFaturaLib, diasNoMes, type CartaoConfig } from '@/lib/faturas'
 
-import { ajusteVigente, mesDe } from '@/services/fechamentoAjuste'
+/** Cartão (tipo da tela) → configuração usada pela regra da fatura (lib). */
+const paraConfig = (c: Cartao): CartaoConfig => ({
+  id: c.id,
+  dia_vencimento: Number(c.dia_vencimento),
+  fechamento_ajustado: c.fechamento_ajustado,
+  mes_referencia_fatura: c.mes_referencia_fatura,
+})
 
 /**
- * Regra da fatura: um lançamento feito no dia do FECHAMENTO do cartão ou
- * depois cai na fatura do mês SEGUINTE. Receitas não têm cartão — usam o mês
- * da própria data.
+ * Regra da fatura — implementação ÚNICA em src/lib/faturas.ts (compartilhada
+ * por Extrato, Cartões, Dashboard, edição e PDF). Aqui é só a adaptação de
+ * tipos: recebe os cartões completos e delega.
  *
- * Ex.: cartão com fechamento dia 10 → compra de 10/05 aparece no extrato de
- * junho; compra de 09/05 aparece em maio.
- *
- * Se o cartão tem ajuste pontual de fechamento para o mês da COMPRA (campo
- * `fechamento_ajustado`), esse dia ajustado é que decide a fatura.
+ * Resumo da regra: despesa de cartão entra na PRIMEIRA fatura cujo
+ * fechamento é ≥ à data da compra; com a preferência 'abertura' do cartão, a
+ * fatura aparece no extrato do mês em que o ciclo se ABRE (decidido por
+ * contagem de dias). Receitas e despesas sem cartão usam o mês da data.
  */
 export const mesDaFatura = (
   transacao: Pick<Transacao, 'data' | 'tipo' | 'cartao_id'>,
   cartoes: Cartao[],
-): string => {
-  const d = new Date(transacao.data)
-  let ano = d.getFullYear()
-  let mes = d.getMonth() // 0-11
-  if (transacao.tipo === 'despesa' && transacao.cartao_id) {
-    const cartao = cartoes.find((c) => c.id === transacao.cartao_id)
-    const ajuste = cartao ? ajusteVigente(cartao, mesDe(d)) : null
-    const diaFech = ajuste ? ajuste.getDate() : cartao?.dia_vencimento
-    if (cartao && diaFech && d.getDate() >= diaFech) {
-      mes += 1
-      if (mes > 11) {
-        mes = 0
-        ano += 1
-      }
-    }
-  }
-  return `${ano}-${String(mes + 1).padStart(2, '0')}`
-}
+): string => mesDaFaturaLib(transacao, cartoes.map(paraConfig))
 
 /**
  * Mês (YYYY-MM) de COMPETÊNCIA de uma transação — sem a regra da fatura:
@@ -77,6 +66,7 @@ const mapTransacao = (r: Record<string, any>): Transacao => ({
           nome: r.expand.cartao_id.nome,
           dia_vencimento: Number(r.expand.cartao_id.dia_vencimento),
           fechamento_ajustado: r.expand.cartao_id.fechamento_ajustado || undefined,
+          mes_referencia_fatura: r.expand.cartao_id.mes_referencia_fatura || 'fechamento',
           cor: r.expand.cartao_id.cor,
           created: r.expand.cartao_id.created,
           updated: r.expand.cartao_id.updated,
@@ -396,17 +386,37 @@ export const transacoesService = {
     // Réplica virtual dos recorrentes para este mês de referência. O
     // lançamento original nunca é duplicado: se ele já cai no mês (pela data
     // ou pela regra da fatura), não gera réplica.
+    //
+    // A réplica mostra o DIA DA RECORRÊNCIA (ex.: recorrente do dia 25 mostra
+    // dia 25 de cada mês), nunca a data do primeiro cadastro — o que aparece
+    // na tela é o dia/mês da recorrência naquele mês, e o mês de fatura é a
+    // mesma regra do cartão (mesDaFatura). O original (data de cadastro) só
+    // aparece no mês real dele.
     const idsNoMes = new Set(doMes.map((t) => t.id))
     for (const t of all) {
-      if (idsNoMes.has(t.id) || !t.recorrente) continue
+      if (!t.recorrente || idsNoMes.has(t.id)) continue
       const mesOrigem = mesDaCompetencia(t)
       if (mesOrigem >= filters.mes) continue // mês real e anteriores: nada a replicar
       if ((t.recorrencia_periodo || 'mensal') === 'anual') {
         // Anual: só nos meses de mesmo número (ex.: todo dezembro).
         if (mesOrigem.slice(5) !== filters.mes.slice(5)) continue
       }
-      idsNoMes.add(t.id)
-      doMes.push(t)
+      // Dia da recorrência: dia da data de cadastro (a recorrência repete
+      // "todo dia X"); cai para o último dia quando o mês não tem esse dia.
+      const diaOriginal = Number(t.data.slice(8, 10))
+      const diaNoMes = Math.min(diaOriginal, diasNoMes(filters.mes))
+      // Réplica com data da recorrência: mesmo dia, mês alvo da lista. A
+      // regra do cartão continua sendo aplicada pelo mesDaFatura da lista.
+      const replica: Transacao = {
+        ...t,
+        data: `${filters.mes}-${String(diaNoMes).padStart(2, '0')}T12:00:00.000Z`,
+      }
+      // Com a data na recorrência, a regra da fatura decide de fato: se a
+      // janela do fechamento do cartão (ou o mês da data, fora do cartão)
+      // não traz a réplica para este mês, ela não aparece aqui.
+      if (mesDaFatura(replica, cartoes) !== filters.mes) continue
+      idsNoMes.add(replica.id)
+      doMes.push(replica)
     }
 
     return doMes.sort((a, b) => (a.data < b.data ? 1 : -1))
@@ -469,6 +479,8 @@ export const transacoesService = {
               user_id: r.expand.cartao_id.user_id,
               nome: r.expand.cartao_id.nome,
               dia_vencimento: Number(r.expand.cartao_id.dia_vencimento),
+              fechamento_ajustado: r.expand.cartao_id.fechamento_ajustado || undefined,
+              mes_referencia_fatura: r.expand.cartao_id.mes_referencia_fatura || 'fechamento',
               cor: r.expand.cartao_id.cor,
               created: r.expand.cartao_id.created,
               updated: r.expand.cartao_id.updated,
@@ -499,6 +511,8 @@ export const transacoesService = {
       user_id: r.user_id,
       nome: r.nome,
       dia_vencimento: Number(r.dia_vencimento),
+      fechamento_ajustado: r.fechamento_ajustado || undefined,
+      mes_referencia_fatura: r.mes_referencia_fatura || 'fechamento',
       cor: r.cor,
       created: r.created,
       updated: r.updated,

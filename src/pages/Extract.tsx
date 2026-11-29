@@ -5,7 +5,7 @@ import { LogoLoader } from '@/components/LogoLoader'
 import { DonutChart, type DonutSlice } from '@/components/DonutChart'
 import { CategoryDetail } from '@/components/CategoryDetail'
 import { cartoesService } from '@/services/cartoes'
-import { transacoesService, mesDaFatura } from '@/services/transacoes'
+import { transacoesService } from '@/services/transacoes'
 import type { Cartao, Transacao } from '@/types/financial'
 import {
   ChevronLeft,
