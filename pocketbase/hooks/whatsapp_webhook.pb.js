@@ -973,182 +973,22 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
       limparPendencia(msg.from)
     }
 
-    // ---- dúvida/pedido de atendente → agente de suporte, não lançamento ----
-    // (depois da trava de plano e antes do fluxo de lançamentos; a pendência
-    // aberta já foi tratada acima — resposta a pergunta do bot segue valendo)
-    if (pareceDuvida(msg.texto)) {
-      return tratarDuvida(usuario, msg)
-    }
-
     // ---- mensagem nova ----
     return processarNovaMensagem(usuario, msg, interpretarMensagem(usuario, msg))
 
     /**
-     * Dúvida/pedido de atendente: chama o agente nativo 'quitafy-suporte'
-     * (stateless, o contexto vai no prompt), responde no WhatsApp e, se o
-     * agente escalonar, abre atendimento + notifica o dono (WhatsApp → e-mail
-     * de segunda via). Envio e e-mail com helpers duplicados inline (JSVM não
-     * compartilha topo entre callbacks).
+     * Mensagem fora do escopo de lançamentos (dúvida, pedido de atendente,
+     * elogio, reclamação...): responde com texto fixo indicando o e-mail de
+     * contato. Não chama agente de IA, não abre atendimento e não avisa o dono.
      */
-    function tratarDuvida(usuario, msg) {
-      let resposta = ''
-      let escalonar = false
-      let motivo = ''
-      try {
-        const result = $ai.agent('quitafy-suporte').chat({
-          user_id: usuario.id,
-          message:
-            'Mensagem do cliente pelo WhatsApp: ' +
-            JSON.stringify(msg.texto) +
-            '\nResponda em português, curto (o WhatsApp não formata markdown). ' +
-            'Se NÃO souber ou for algo que exige atenção humana (pedido de atendente, ' +
-            'cancelamento, problema técnico, reclamação), responda SOMENTE com JSON ' +
-            '{"escalar":true,"resumo":"...","resposta":"texto curto e empático ao cliente"} ' +
-            '— nesse caso a conversa vira um atendimento humano. ' +
-            'Nos demais casos responda com TEXTO puro, nunca com JSON.',
-        })
-        resposta = String((result && result.content) || '')
-      } catch (err) {
-        console.error('[whatsapp_webhook] agente de suporte falhou:', (err && err.message) || err)
-      }
-
-      // Escalonamento: o agente usa {"escalar":true,...} (grafia real observada
-      // em produção), mas aceito também "escalonar" e "escalate" — e o texto
-      // ao cliente pode vir em "resposta", "reply", "response" ou
-      // "mensagem_ao_cliente". JSON puro ou embutido no texto.
-      try {
-        const ini = resposta.indexOf('{')
-        const fim = resposta.lastIndexOf('}')
-        if (ini !== -1 && fim > ini) {
-          const parsed = JSON.parse(resposta.substring(ini, fim + 1))
-          if (parsed && typeof parsed === 'object') {
-            const querEscalonar =
-              parsed.escalar === true ||
-              parsed.escalar === 'true' ||
-              parsed.escalonar === true ||
-              parsed.escalonar === 'true' ||
-              parsed.escalate === true ||
-              parsed.escalate === 'true'
-            if (querEscalonar) {
-              escalonar = true
-              motivo = String(parsed.motivo || parsed.reason || parsed.resumo || '').trim()
-            }
-            // O texto AO CLIENTE nunca é o JSON cru: leio o campo de resposta
-            // em qualquer grafia; sem nenhum campo de texto, o vazio cai no
-            // fallback de texto fixo logo abaixo.
-            resposta = String(
-              parsed.resposta ||
-                parsed.reply ||
-                parsed.response ||
-                parsed.mensagem_ao_cliente ||
-                '',
-            ).trim()
-          }
-        }
-      } catch (_) {
-        /* resposta normal de texto */
-      }
-
-      // Última defesa: qualquer JSON que tenha sobrado no texto é trocado por
-      // vazio (o fallback abaixo responde texto natural e escala).
-      if (/^\s*\{[\s\S]*\}\s*$/.test(resposta)) {
-        console.error(
-          '[whatsapp_webhook] resposta do suporte ainda é JSON — troco por texto fixo:',
-          resposta.substring(0, 200),
-        )
-        resposta = ''
-      }
-
-      // enum de whatsapp_mensagens não tem 'escalonada'/'duvida': a mensagem
-      // respondida/escalonada pelo agente de suporte é gravada como processada
-      // (a escalonada abre registro próprio na coleção atendimentos).
-      registrarMensagem(msg, usuario.id, 'processada', '')
-
-      if (!resposta) {
-        resposta =
-          'Registrei seu pedido! Um atendente humano vai te responder pelo próprio app em breve 💜'
-        escalonar = true
-        motivo = motivo || 'Agente de IA sem resposta'
-      }
-
-      responderWhatsApp(msg.from, resposta)
-
-      if (escalonar) {
-        try {
-          const at = new Record($app.findCollectionByNameOrId('atendimentos'))
-          at.set('usuario', usuario.id)
-          at.set('status', 'aberto')
-          at.set('origem', 'whatsapp')
-          at.set('canal', 'whatsapp')
-          at.set('assunto', String(msg.texto || '').substring(0, 200))
-          at.set('resumo', String(motivo || '').substring(0, 2000))
-          at.set('motivo_escalonamento', String(motivo || '').substring(0, 500))
-          $app.save(at)
-          const m1 = new Record($app.findCollectionByNameOrId('atendimentos_mensagens'))
-          m1.set('atendimento', at.id)
-          m1.set('autor', 'cliente')
-          m1.set('texto', String(msg.texto || '').substring(0, 4000))
-          $app.save(m1)
-          console.log('[whatsapp_webhook] atendimento criado:', at.id)
-        } catch (err) {
-          console.error(
-            '[whatsapp_webhook] falha ao abrir atendimento:',
-            (err && err.message) || err,
-          )
-          return c.json(200, { received: true, escalonada: false, erro_atendimento: true })
-        }
-
-        // Notificação do dono: WhatsApp primeiro; falhou → e-mail (2ª via).
-        const DONO_NUMERO = (function lerSecret(nome, def) {
-          try {
-            if ($secrets.has(nome)) return $secrets.get(nome) || def
-          } catch (_) {}
-          try {
-            return $os.getenv(nome) || def
-          } catch (_) {
-            return def
-          }
-        })('WHATSAPP_DONO_NUMERO', '5511993216607')
-        const nomeCliente = usuario.getString('name') || usuario.getString('email')
-        const aviso =
-          '🔔 Quitafy: novo atendimento que precisa de você.\n\n' +
-          'Cliente: ' +
-          nomeCliente +
-          '\n' +
-          'Assunto: ' +
-          String(msg.texto || '').substring(0, 300) +
-          '\n\n' +
-          'Responda na tela Atendimentos do app (visível só para admin).'
-        const okWhats = responderWhatsApp(DONO_NUMERO, aviso)
-
-        if (!okWhats) {
-          console.log('[whatsapp_webhook] WhatsApp do dono falhou — envio e-mail de segunda via')
-          try {
-            const admin = $app.findFirstRecordByFilter('users', 'is_admin = true')
-            const emailAdmin = admin.getString('email')
-            const mensagem = new MailerMessage({
-              from: { address: 'no-reply@quitafy.com.br', name: 'Quitafy' },
-              to: [{ address: emailAdmin }],
-              subject: 'Quitafy — novo atendimento de ' + nomeCliente,
-              text:
-                'Um cliente abriu um atendimento no Quitafy:\n\nCliente: ' +
-                nomeCliente +
-                '\nAssunto: ' +
-                String(msg.texto || '').substring(0, 800) +
-                '\n\nResponda na tela Atendimentos do app.',
-            })
-            $app.newMailClient().send(mensagem)
-            console.log('[whatsapp_webhook] e-mail de escalonamento enviado para', emailAdmin)
-          } catch (mailErr) {
-            console.error(
-              '[whatsapp_webhook] falha também no e-mail ao dono:',
-              (mailErr && mailErr.message) || mailErr,
-            )
-          }
-        }
-      }
-
-      return c.json(200, { received: true, duvida: true, escalonada: escalonar })
+    function responderForaEscopo(usuario, msg) {
+      registrarMensagem(msg, usuario.id, 'ignorada', '')
+      responderWhatsApp(
+        msg.from,
+        'Oi! 💜 Por aqui eu registro apenas lançamentos financeiros (ex.: "gastei 50 no uber" ou "recebi 1000 de salário"). ' +
+          'Para dúvidas, atendimento ou outros assuntos, fale com a gente pelo e-mail contato@quitafy.com.br. Obrigado!',
+      )
+      return c.json(200, { received: true, fora_escopo: true })
     }
 
     /**
@@ -1157,14 +997,8 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (c) => {
      */
     function processarNovaMensagem(usuario, msg, interpretado) {
       if (!interpretado) {
-        console.log(
-          '[whatsapp_webhook] agente disse que não é lançamento — roteio para o suporte:',
-          msg.texto,
-        )
-        // O agente de lançamentos disse que NÃO é lançamento: roteio para o
-        // agente de suporte — o cliente nunca deve ler a mensagem inútil
-        // "não consegui identificar o valor" para uma dúvida.
-        return tratarDuvida(usuario, msg)
+        console.log('[whatsapp_webhook] não é lançamento — resposta de escopo:', msg.texto)
+        return responderForaEscopo(usuario, msg)
       }
 
       // Entrada vs. saída ambígua: PERGUNTO antes de gravar.
