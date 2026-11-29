@@ -1,6 +1,6 @@
 import React from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { LayoutDashboard, LifeBuoy, Users } from 'lucide-react'
+import { LayoutDashboard, Users } from 'lucide-react'
 import { PerfilMenu } from '@/components/PerfilMenu'
 
 interface Props {
@@ -11,14 +11,13 @@ interface Props {
 const itens = [
   { to: '/admin', label: 'Dashboard', icone: LayoutDashboard, fim: true },
   { to: '/admin/usuarios', label: 'Usuários', icone: Users, fim: false },
-  { to: '/admin/atendimentos', label: 'Atendimentos', icone: LifeBuoy, fim: false },
 ]
 
 /**
  * Interface separada do painel admin: cabeçalho roxo com o PerfilMenu (mesmo
  * do app do cliente — o toggle "Ver como cliente" fica lá) e uma navegação
- * própria (Dashboard / Usuários / Atendimentos). Nada da interface de cliente
- * aparece aqui: o Outlet troca por Dashboard/Usuários/Atendimentos.
+ * própria (Dashboard / Usuários). Nada da interface de cliente
+ * aparece aqui: o Outlet troca por Dashboard/Usuários.
  */
 export const AdminLayout: React.FC<Props> = ({ children }) => {
   return (

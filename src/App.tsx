@@ -29,7 +29,6 @@ import { TutorialPage } from './pages/Tutorial'
 import { BoasVindas } from './pages/BoasVindas'
 import NotFound from './pages/NotFound'
 import { AjudaPage } from './pages/Ajuda'
-import { AtendimentosPage } from './pages/Atendimentos'
 import { ImoveisLista } from './pages/imoveis/ImoveisLista'
 import { ImovelDetalhe } from './pages/imoveis/ImovelDetalhe'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
@@ -55,7 +54,6 @@ function TituloDasRotas() {
       '/boas-vindas': 'Boas-vindas',
       '/imoveis': 'Imóveis',
       '/ajuda': 'Ajuda',
-      '/atendimentos': 'Atendimentos',
       '/admin': 'Painel admin',
     }
     const nome = titulos[location.pathname] || 'Quitafy'
@@ -144,7 +142,6 @@ function App() {
                 <Route element={<AdminLayout />}>
                   <Route path="/admin" element={<AdminDashboard />} />
                   <Route path="/admin/usuarios" element={<AdminUsuarios />} />
-                  <Route path="/admin/atendimentos" element={<AtendimentosPage />} />
                 </Route>
               </Route>
 

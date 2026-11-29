@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CalendarPlus, LifeBuoy, RefreshCw, TrendingUp, Users as UsersIcon } from 'lucide-react'
+
+import { CalendarPlus, RefreshCw, TrendingUp, Users as UsersIcon } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
@@ -15,7 +15,7 @@ const CORES_PLANO: Record<UserPlan, string> = {
   ouro: 'bg-violet-50 text-violet-800 border-violet-200',
 }
 
-/** Dashboard do painel admin: números de usuários por plano e atendimentos. */
+/** Dashboard do painel admin: números de usuários por plano. */
 export const AdminDashboard: React.FC = () => {
   const { toast } = useToast()
   const [resumo, setResumo] = useState<ResumoAdmin | null>(null)
@@ -95,23 +95,6 @@ export const AdminDashboard: React.FC = () => {
             <p className="text-xs text-[#8B8B9E] mt-1">
               {resumo.novos_30_dias} nos últimos 30 dias
             </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wide text-[#8B8B9E] flex items-center gap-1.5">
-              <LifeBuoy className="h-3.5 w-3.5" aria-hidden /> Pendentes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold text-[#2D2350]">{resumo.atendimentos_pendentes}</p>
-            <Link
-              to="/admin/atendimentos"
-              className="text-xs font-semibold text-[#7C3AED] hover:underline mt-1 inline-block"
-            >
-              Ver atendimentos →
-            </Link>
           </CardContent>
         </Card>
 

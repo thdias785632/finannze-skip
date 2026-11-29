@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Bot,
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
@@ -28,8 +27,7 @@ import { urlAvatar } from '@/services/perfil'
 
 /**
  * Menu do perfil no header: editar perfil, tutorial, planos,
- * atendimentos (SÓ admin, e some no modo "ver como cliente"), toggle
- * "Ver como cliente" (admin), contato e sair.
+ * painel admin (SÓ admin), toggle "Ver como cliente" (admin), contato e sair.
  */
 export function PerfilMenu() {
   const { user, logout } = useAuth()
@@ -85,12 +83,6 @@ export function PerfilMenu() {
           <DropdownMenuItem onSelect={() => navigate('/planos')}>
             <Tag className="mr-2 h-4 w-4" /> Planos
           </DropdownMenuItem>
-
-          {isAdmin && !verComoCliente && (
-            <DropdownMenuItem onSelect={() => navigate('/admin/atendimentos')}>
-              <Bot className="mr-2 h-4 w-4" /> Atendimentos
-            </DropdownMenuItem>
-          )}
 
           {isAdmin && !verComoCliente && (
             <DropdownMenuItem onSelect={() => navigate('/admin')}>

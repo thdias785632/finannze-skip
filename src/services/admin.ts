@@ -26,7 +26,6 @@ export interface ResumoAdmin {
   novos_7_dias: number
   novos_30_dias: number
   por_plano: Record<UserPlan, number>
-  atendimentos_pendentes: number
 }
 
 /** Contagens do painel — rota protegida por is_admin no backend. */
