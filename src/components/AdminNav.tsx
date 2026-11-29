@@ -2,6 +2,7 @@ import React from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { LayoutDashboard, Users } from 'lucide-react'
 import { PerfilMenu } from '@/components/PerfilMenu'
+import appIcon from '@/assets/logo-192-8a6a4.png'
 
 interface Props {
   /** Passado quando o layout é usado fora do router (ex.: Index). */
@@ -28,7 +29,7 @@ export const AdminLayout: React.FC<Props> = ({ children }) => {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <img
-                src="/quitafy-logo.png"
+                src={appIcon}
                 alt="Logo do Quitafy"
                 className="h-8 w-8 rounded-lg"
                 width={32}
