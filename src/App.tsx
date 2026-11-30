@@ -33,6 +33,7 @@ import { ImoveisLista } from './pages/imoveis/ImoveisLista'
 import { ImovelDetalhe } from './pages/imoveis/ImovelDetalhe'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
 import { AdminUsuarios } from './pages/admin/AdminUsuarios'
+import { AdminMetricas } from './pages/admin/AdminMetricas'
 
 const CHAVE_TITULO = 'quitafy_titulo_pagina'
 
@@ -142,6 +143,7 @@ function App() {
                 <Route element={<AdminLayout />}>
                   <Route path="/admin" element={<AdminDashboard />} />
                   <Route path="/admin/usuarios" element={<AdminUsuarios />} />
+                  <Route path="/admin/metricas" element={<AdminMetricas />} />
                 </Route>
               </Route>
 

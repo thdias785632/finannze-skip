@@ -1,6 +1,6 @@
 import React from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { LayoutDashboard, Users } from 'lucide-react'
+import { LayoutDashboard, Users, BarChart3 } from 'lucide-react'
 import { PerfilMenu } from '@/components/PerfilMenu'
 import appIcon from '@/assets/logo-192-8a6a4.png'
 
@@ -12,6 +12,7 @@ interface Props {
 const itens = [
   { to: '/admin', label: 'Dashboard', icone: LayoutDashboard, fim: true },
   { to: '/admin/usuarios', label: 'Usuários', icone: Users, fim: false },
+  { to: '/admin/metricas', label: 'Métricas', icone: BarChart3, fim: false },
 ]
 
 /**

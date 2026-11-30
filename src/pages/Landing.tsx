@@ -13,6 +13,7 @@ import {
 import { useRastroPontos } from './useRastroPontos'
 import { useCampoParticulas } from './useCampoParticulas'
 import { MockInicio, MockCartao, MockDonut, MockExtrato, MockImovel } from './LandingMocks'
+import { registrarVisitaLanding, registrarCliqueCta } from '@/lib/metricasLanding'
 import './landing.css'
 import './landing-mocks.css'
 
@@ -165,6 +166,12 @@ export default function Landing() {
   // Reveal por scroll (IntersectionObserver) — remonta a cada visita à rota.
   useEffect(() => observarReveals(), [])
 
+  // Métrica do anúncio: registra a visita (dedupe de 12h no backend);
+  // fire-and-forget, sem bloquear nem logar nada.
+  useEffect(() => {
+    registrarVisitaLanding()
+  }, [])
+
   // Rastro de pontos roxos que acompanham o toque/mouse (desliga com
   // prefers-reduced-motion e some com o componente).
   const [semMovimento, setSemMovimento] = useState(false)
@@ -206,11 +213,15 @@ export default function Landing() {
         </p>
 
         <div className="lp-cta-linha">
-          <Link to="/auth" className="lp-cta">
+          <Link to="/auth" className="lp-cta" onClick={() => registrarCliqueCta('criar_conta')}>
             Criar conta grátis
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
-          <Link to="/auth" className="lp-cta lp-cta-secundario">
+          <Link
+            to="/auth"
+            className="lp-cta lp-cta-secundario"
+            onClick={() => registrarCliqueCta('entrar')}
+          >
             Entrar
           </Link>
           <a href="#recursos" className="lp-cta lp-cta-ghost">
@@ -314,7 +325,13 @@ export default function Landing() {
                         <li key={b}>{b}</li>
                       ))}
                     </ul>
-                    <Link to="/auth" className="lp-cta lp-plano-cta">
+                    <Link
+                      to="/auth"
+                      className="lp-cta lp-plano-cta"
+                      onClick={() =>
+                        registrarCliqueCta(plano.id === 'basico' ? 'plano_basico' : 'plano_assinar')
+                      }
+                    >
                       {plano.id === 'basico' ? 'Começar grátis' : 'Assinar'}
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
@@ -339,7 +356,7 @@ export default function Landing() {
               ver a mágica acontecer.
             </p>
             <div className="lp-cta-linha">
-              <Link to="/auth" className="lp-cta">
+              <Link to="/auth" className="lp-cta" onClick={() => registrarCliqueCta('criar_conta')}>
                 Criar conta grátis
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>

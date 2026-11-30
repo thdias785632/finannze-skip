@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T21:59:32.774Z",
+  "generatedAt": "2026-11-30T01:53:41.596Z",
   "collections": [
     {
       "name": "users",
@@ -1289,6 +1289,80 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_ajudaconv_user ON ajuda_conversas (user_id)"]
+    },
+    {
+      "name": "metricas_landing",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["visita_landing", "clique_cta"]
+        },
+        {
+          "name": "visitante",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cta",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "referrer",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "utm_source",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "utm_medium",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "utm_campaign",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_metricas_landing_tipo_created ON metricas_landing (tipo, created DESC)",
+        "CREATE INDEX idx_metricas_landing_visitante ON metricas_landing (visitante)"
+      ]
     }
   ]
 }
