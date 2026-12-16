@@ -20,18 +20,17 @@ import {
   calcularImovel,
   mesBaseContrato,
   rotuloMes,
-  rotuloMesCurto,
   rotuloVariacao,
   TRAVA_INCC_MESES_PADRAO,
   type IndiceINCC,
   type FluxoCalculado,
-  type MesCorrecao,
   type ParcelaCalculada,
 } from '@/lib/incc'
 import { formatBRLPublic } from '@/lib/format'
 import type { Imovel, TipoFluxo } from '@/types/financial'
 import { FluxoDialog } from './FluxoDialog'
 import { CompartilharImovelDialog } from '@/components/CompartilharImovelDialog'
+import { CadeiaINCC, mediaEstimativa, primeiroMesEstimado } from './CadeiaINCC'
 import { Share2, Users, UsersRound } from 'lucide-react'
 
 export const ImovelDetalhe: React.FC = () => {
@@ -458,13 +457,9 @@ const FluxoCard: React.FC<{
                   {p.cadeia.length > 0 && <CadeiaINCC cadeia={p.cadeia} />}
                   {p.estimado && (
                     <p className="text-[11px] text-amber-600 bg-amber-50 inline-block px-2 py-0.5 rounded-full mt-1">
-                      Estimado ·{' '}
-                      {p.cadeia
-                        .filter((c) => c.estimado)
-                        .map((c) => rotuloMes(c.mesIndice))
-                        .join(', ')}{' '}
-                      ainda não divulgado{p.cadeia.filter((c) => c.estimado).length > 1 ? 's' : ''}{' '}
-                      · média {rotuloVariacao(mediaEstimativa(p.cadeia))}/mês (valor aproximado)
+                      Estimado · índices de {primeiroMesEstimado(p.cadeia)} em diante ainda não
+                      divulgados · estimados pela média {rotuloVariacao(mediaEstimativa(p.cadeia))}
+                      /mês (valor aproximado)
                     </p>
                   )}
                 </div>
@@ -502,34 +497,3 @@ const FluxoCard: React.FC<{
 }
 
 export type { TipoFluxo }
-
-/**
- * Decomposição mês a mês da correção composta de uma parcela:
- * um chip por mês do ciclo → "Dez · INCC out/26 0,37%", com borda âmbar
- * quando aquele índice é estimativa (média) e não índice real.
- */
-const CadeiaINCC: React.FC<{ cadeia: MesCorrecao[] }> = ({ cadeia }) => (
-  <div className="flex flex-wrap gap-1.5 mt-1.5">
-    {cadeia.map((c) => (
-      <span
-        key={c.mes}
-        title={`${rotuloMes(c.mes)} aplica o INCC de ${rotuloMes(c.mesIndice)}${c.estimado ? ' (estimado — ainda não divulgado, média do ano)' : ''}`}
-        className={`inline-flex items-center gap-1 text-[10px] font-medium rounded-full px-2 py-0.5 border ${
-          c.estimado
-            ? 'text-amber-700 bg-amber-50 border-amber-200'
-            : 'text-[#4A247A] bg-[#F1EAF9] border-[#E1D5F0]'
-        }`}
-      >
-        {rotuloMesCurto(c.mes)} · INCC {rotuloMes(c.mesIndice)} {rotuloVariacao(c.variacao)}
-        {c.estimado && ' · est.'}
-      </span>
-    ))}
-  </div>
-)
-
-/** Média das variações estimadas da cadeia (para o texto do selo "Estimado"). */
-const mediaEstimativa = (cadeia: MesCorrecao[]): number => {
-  const est = cadeia.filter((c) => c.estimado)
-  if (est.length === 0) return 0
-  return est.reduce((s, c) => s + c.variacao, 0) / est.length
-}
