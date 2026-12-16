@@ -20,9 +20,12 @@ import {
   calcularImovel,
   mesBaseContrato,
   rotuloMes,
+  rotuloMesCurto,
+  rotuloVariacao,
   TRAVA_INCC_MESES_PADRAO,
   type IndiceINCC,
   type FluxoCalculado,
+  type MesCorrecao,
   type ParcelaCalculada,
 } from '@/lib/incc'
 import { formatBRLPublic } from '@/lib/format'
@@ -318,8 +321,8 @@ export const ImovelDetalhe: React.FC = () => {
           <p className="text-xs text-gray-500 mb-3 flex items-start gap-1.5">
             <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#6639A6]" />
             {exemploParcela
-              ? `Parcela de ${rotuloMes(exemploParcela.mesVenc)} usa o INCC de ${rotuloMes(exemploParcela.mesReferencia)} (${mesesRef === 0 ? 'no próprio vencimento' : `${mesesRef} ${mesesRef === 1 ? 'mês' : 'meses'} antes do vencimento`}), aplicado × ${exemploParcela.mesesCarrego} ${exemploParcela.mesesCarrego === 1 ? 'mês' : 'meses'} de carrego desde ${rotuloMes(assinatura)}.`
-              : `Cada parcela usa o INCC do mês ${mesesRef === 0 ? 'do próprio vencimento' : `${mesesRef} ${mesesRef === 1 ? 'mês' : 'meses'} antes do vencimento`}, multiplicado pelos meses de carrego desde a assinatura do contrato.`}
+              ? `Parcela de ${rotuloMes(exemploParcela.mesVenc)}: cada mês do ciclo desde ${rotuloMes(assinatura)} aplica o INCC de ${mesesRef === 0 ? 'seu próprio mês' : `${mesesRef} ${mesesRef === 1 ? 'mês' : 'meses'} antes`}, de forma cumulativa (juros sobre juros), como no extrato da construtora.`
+              : `Cada mês do ciclo (da assinatura do contrato até o vencimento) aplica o INCC de ${mesesRef === 0 ? 'seu próprio mês' : `${mesesRef} ${mesesRef === 1 ? 'mês' : 'meses'} antes`}, de forma cumulativa (juros sobre juros).`}
           </p>
           <label className="text-xs font-semibold text-gray-600">Mês-base do contrato *</label>
           <input
@@ -375,8 +378,8 @@ export const ImovelDetalhe: React.FC = () => {
           <p className="text-xs text-gray-500 mt-4 flex items-start gap-1.5">
             <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
             Valores marcados como "Estimado" usam a média do INCC de {new Date().getFullYear()} como
-            aproximação e viram definitivos automaticamente quando o INCC real do mês de referência
-            (2 meses antes do vencimento) é divulgado.
+            aproximação nos meses cujo índice ainda não saiu e viram definitivos automaticamente
+            quando o INCC real é divulgado.
           </p>
         )}
       </div>
@@ -449,14 +452,19 @@ const FluxoCard: React.FC<{
                   </p>
                   <p className="text-xs text-gray-500">
                     Base {formatBRLPublic(p.valorBase)}
-                    {p.mesesCarrego > 0 &&
-                      p.taxaReferencia &&
-                      ` · INCC ${rotuloMes(p.taxaReferencia.mes)}: ${p.taxaUsada.toFixed(2)}% × ${p.mesesCarrego} ${p.mesesCarrego === 1 ? 'mês' : 'meses'} = ${((p.fator - 1) * 100).toFixed(2)}% (${formatBRLPublic(p.correcao)})`}
+                    {p.cadeia.length > 0 &&
+                      ` · correção composta ${rotuloVariacao((p.fator - 1) * 100)} (${formatBRLPublic(p.correcao)})`}
                   </p>
+                  {p.cadeia.length > 0 && <CadeiaINCC cadeia={p.cadeia} />}
                   {p.estimado && (
                     <p className="text-[11px] text-amber-600 bg-amber-50 inline-block px-2 py-0.5 rounded-full mt-1">
-                      Estimado · INCC de {rotuloMes(p.mesReferencia)} ainda não divulgado · média{' '}
-                      {p.taxaUsada.toFixed(2)}%/mês (valor aproximado)
+                      Estimado ·{' '}
+                      {p.cadeia
+                        .filter((c) => c.estimado)
+                        .map((c) => rotuloMes(c.mesIndice))
+                        .join(', ')}{' '}
+                      ainda não divulgado{p.cadeia.filter((c) => c.estimado).length > 1 ? 's' : ''}{' '}
+                      · média {rotuloVariacao(mediaEstimativa(p.cadeia))}/mês (valor aproximado)
                     </p>
                   )}
                 </div>
@@ -494,3 +502,34 @@ const FluxoCard: React.FC<{
 }
 
 export type { TipoFluxo }
+
+/**
+ * Decomposição mês a mês da correção composta de uma parcela:
+ * um chip por mês do ciclo → "Dez · INCC out/26 0,37%", com borda âmbar
+ * quando aquele índice é estimativa (média) e não índice real.
+ */
+const CadeiaINCC: React.FC<{ cadeia: MesCorrecao[] }> = ({ cadeia }) => (
+  <div className="flex flex-wrap gap-1.5 mt-1.5">
+    {cadeia.map((c) => (
+      <span
+        key={c.mes}
+        title={`${rotuloMes(c.mes)} aplica o INCC de ${rotuloMes(c.mesIndice)}${c.estimado ? ' (estimado — ainda não divulgado, média do ano)' : ''}`}
+        className={`inline-flex items-center gap-1 text-[10px] font-medium rounded-full px-2 py-0.5 border ${
+          c.estimado
+            ? 'text-amber-700 bg-amber-50 border-amber-200'
+            : 'text-[#4A247A] bg-[#F1EAF9] border-[#E1D5F0]'
+        }`}
+      >
+        {rotuloMesCurto(c.mes)} · INCC {rotuloMes(c.mesIndice)} {rotuloVariacao(c.variacao)}
+        {c.estimado && ' · est.'}
+      </span>
+    ))}
+  </div>
+)
+
+/** Média das variações estimadas da cadeia (para o texto do selo "Estimado"). */
+const mediaEstimativa = (cadeia: MesCorrecao[]): number => {
+  const est = cadeia.filter((c) => c.estimado)
+  if (est.length === 0) return 0
+  return est.reduce((s, c) => s + c.variacao, 0) / est.length
+}

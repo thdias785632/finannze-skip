@@ -145,13 +145,13 @@ export const FluxoDialog: React.FC<Props> = ({
           </div>
 
           <p className="text-[11px] text-gray-400">
-            Cada parcela usa o INCC do mês{' '}
+            Cada mês do ciclo (da assinatura do contrato até o vencimento) aplica o INCC do mês{' '}
             {mesesReferencia === 0
-              ? 'do próprio vencimento'
-              : `${mesesReferencia} ${mesesReferencia === 1 ? 'mês' : 'meses'} antes do vencimento`}{' '}
-            (configurável no card "Correção pelo INCC"), aplicado × {defasagemIncc} mês(es) de
-            carrego desde a assinatura do contrato. Índices ainda não divulgados são estimados pela
-            média do INCC do ano corrente.
+              ? 'dele mesmo'
+              : `${mesesReferencia} ${mesesReferencia === 1 ? 'mês' : 'meses'} antes`}
+            , de forma cumulativa (juros sobre juros), igual ao extrato da construtora (configurável
+            no card "Correção pelo INCC"). Índices ainda não divulgados são estimados pela média do
+            INCC do ano corrente e marcados como "Estimado".
           </p>
 
           {erro && <p className="text-xs text-red-500">{erro}</p>}

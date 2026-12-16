@@ -3,25 +3,27 @@ import type { Imovel, ParcelaFluxo, FluxoImovel } from '@/types/financial'
 /**
  * Cálculo de correção INCC para os fluxos de um imóvel.
  *
- * REGRA DE NEGÓCIO (fonte da verdade — definida pelo usuário):
+ * REGRA DE NEGÓCIO (fonte da verdade — definida pelo usuário, MÉTODO COMPOSTO
+ * igual ao da construtora):
  *
  * 1. CARREGO = número de meses entre a assinatura do contrato do imóvel
  *    (mês-base) e o mês de vencimento da parcela.
  *    Ex.: contrato nov/2026, parcela jan/2027 → 2 meses de carrego.
  *
- * 2. TRAVA DE PREVISIBILIDADE: a taxa de referência de cada parcela é SEMPRE
- *    o INCC do mês 2 MESES ANTES do vencimento (não 1, não configurável).
- *    Parcela jan/2027 → INCC de nov/2026, aplicado × 2 (os 2 meses de carrego).
- *    Quando o INCC de nov/2026 for divulgado, o fluxo de jan/2027 fica
- *    DEFINITIVO (nov × 2, sem estimativa) — e a parcela de dez/2027 passa a
- *    usar o INCC de novembro também, e assim por diante.
+ * 2. CADA MÊS DO CICLO usa o INCC de DOIS MESES ANTES dele (INCC-2) e a
+ *    correção é CUMULATIVA mês a mês (juros sobre juros), como no extrato da
+ *    construtora. Parcela jan/2027 (contrato nov/2026):
+ *      dez/2026 aplica INCC out/2026 (0,37%)  → 8000 × 1,0037
+ *      jan/2027 aplica INCC nov/2026 (0,19%)  → × 1,0019 = R$ 8.044,86
+ *    Ou seja: valor_corrigido = base × Π(1 + i_m) para cada mês m do ciclo.
+ *    Não há pró-rata nem taxa única multiplicada pelos meses de carrego.
  *
- * 3. FALLBACK: se o índice mensal de referência ainda NÃO existe no banco,
- *    usa a MÉDIA do INCC do ano corrente como estimativa e marca o valor como
- *    ESTIMADO (valor aproximado até existirem todos os índices reais).
+ * 3. FALLBACK: se o INCC de um mês da cadeia ainda NÃO foi divulgado, usa a
+ *    MÉDIA do INCC do ano corrente como estimativa para aquele mês e marca a
+ *    parcela como ESTIMADA (fica definitiva quando os índices reais saem).
  *
- * 4. Fórmula: correção = valor_base × (taxa_referência × meses_de_carrego)
- *    Ex.: 8000 × (0,61% × 2) ≈ R$ 97,60.
+ * 4. SEM PRÓ-RATA: a primeira parcela do ciclo pode sair com valor maior —
+ *    aceito explicitamente pelo usuário (método da construtora).
  *
  * 5. Os índices vêm da API pública do Banco Central (série SGS 192, INCC) e
  *    ficam gravados na coleção `indices_incc` do PocketBase.
@@ -31,28 +33,42 @@ export interface IndiceINCC {
   [mes: string]: number // "YYYY-MM" → variação % mensal
 }
 
+/** Um mês do ciclo de correção composto (juros sobre juros, INCC-2). */
+export interface MesCorrecao {
+  /** mês do ciclo que recebe a correção, "YYYY-MM" */
+  mes: string
+  /** mês do INCC aplicado nesse mês (mês do ciclo − defasagem), "YYYY-MM" */
+  mesIndice: string
+  /** variação % aplicada (índice real ou média estimada) */
+  variacao: number
+  /** true quando o índice foi estimado pela média (ainda não divulgado) */
+  estimado: boolean
+  /** fator do mês (1 + variacao/100) */
+  fatorMes: number
+  /** fator acumulado até este mês (produto dos fatores do ciclo) */
+  fatorAcumulado: number
+}
+
 export interface ParcelaCalculada {
   parcela: ParcelaFluxo
-  /** Taxa de referência aplicada (única, trava de 2 meses antes do vencimento). */
-  taxaReferencia: { mes: string; variacao: number; estimado: boolean } | null
+  /** Cadeia mês a mês da correção composta (um item por mês do ciclo). */
+  cadeia: MesCorrecao[]
   /** fator de correção total aplicado (1.0 = sem correção) */
   fator: number
   /** valor base da parcela (sem correção) */
   valorBase: number
   /** correção monetária em R$ (valorCorrigido − valorBase) */
   correcao: number
-  /** valor corrigido (real quando o índice de referência existe; estimado caso contrário) */
+  /** valor corrigido (real quando todos os índices existem; estimado caso contrário) */
   valorCorrigido: number
-  /** true quando o índice de referência ainda não foi divulgado (valor é estimativa) */
+  /** true quando algum índice da cadeia ainda não foi divulgado (valor é estimativa) */
   estimado: boolean
-  /** taxa mensal aplicada em % (real ou estimada pela média) */
-  taxaUsada: number
   /** mês de vencimento da parcela, "YYYY-MM" */
   mesVenc: string
   /** meses de carrego: meses entre a assinatura do contrato e o vencimento */
   mesesCarrego: number
-  /** mês de referência da taxa, "YYYY-MM" (vencimento − 2) */
-  mesReferencia: string
+  /** mês-base do contrato usado na cadeia, "YYYY-MM" */
+  mesBase: string
 }
 
 export interface FluxoCalculado {
@@ -142,13 +158,13 @@ export const mediaInccAnoCorrente = (indices: IndiceINCC): number => {
 }
 
 /**
- * Corrige uma parcela pela regra do INCC com trava de 2 meses:
+ * Corrige uma parcela pelo MÉTODO COMPOSTO (igual ao da construtora):
  *
- *   mesesCarrego  = meses entre a assinatura do contrato e o vencimento
- *   mesReferencia = vencimento − 2 (TRAVA, sempre 2)
- *   taxa          = INCC real de mesReferencia, ou a média do ano corrente
- *                   quando o índice ainda não existe (estimado)
- *   correção      = valor_base × (taxa × mesesCarrego)
+ *   mesesCarrego = meses entre a assinatura do contrato e o vencimento
+ *   para cada mês m do ciclo (mês-base+1 … vencimento):
+ *     índice usado = INCC de (m − defasagem) [padrão 2], ou a média do ano
+ *     corrente quando esse índice ainda não foi divulgado (estimado)
+ *   correção = valor_base × Π(1 + i_m)   (juros sobre juros, sem pró-rata)
  */
 export const calcularParcela = (
   parcela: ParcelaFluxo,
@@ -160,33 +176,47 @@ export const calcularParcela = (
   const venc = new Date(parcela.vencimento)
   const mesVenc = `${venc.getFullYear()}-${String(venc.getMonth() + 1).padStart(2, '0')}`
 
-  // TRAVA: referência sempre N meses antes do vencimento (padrão 2)
-  const mesReferencia = mesAnterior(mesVenc, mesesReferencia)
-
   // CARREGO: meses entre a assinatura do contrato e o vencimento
-  const assinatura = mesBaseContrato(imovel)
-  const mesesCarrego = assinatura && assinatura < mesVenc ? diferencaMeses(assinatura, mesVenc) : 0
+  const mesBase = mesBaseContrato(imovel)
+  const mesesCarrego = mesBase && mesBase < mesVenc ? diferencaMeses(mesBase, mesVenc) : 0
 
-  const valorBase = parcela.valor_base
-  const real = indices[mesReferencia]
-  const existeIndice = real != null
+  // Cadeia composta: um fator por mês do ciclo, cada um com seu INCC-2
+  const cadeia: MesCorrecao[] = []
+  for (let i = 1; i <= mesesCarrego; i++) {
+    const mes = mesAnterior(mesVenc, mesesCarrego - i)
+    const mesIndice = mesAnterior(mes, mesesReferencia)
+    const real = indices[mesIndice]
+    const estimado = real == null
+    const variacao = estimado ? mediaAnoCorrente : real
+    cadeia.push({
+      mes,
+      mesIndice,
+      variacao,
+      estimado,
+      fatorMes: 1 + variacao / 100,
+      fatorAcumulado: 1, // preenchido abaixo
+    })
+  }
+  let acum = 1
+  for (const c of cadeia) {
+    acum *= c.fatorMes
+    c.fatorAcumulado = acum
+  }
 
-  const taxaUsada = existeIndice ? real : mediaAnoCorrente
-  const fator = 1 + (taxaUsada / 100) * mesesCarrego
-  const valorCorrigido = valorBase * fator
+  const fator = acum
+  const valorCorrigido = parcela.valor_base * fator
 
   return {
     parcela,
-    taxaReferencia: { mes: mesReferencia, variacao: taxaUsada, estimado: !existeIndice },
+    cadeia,
     fator,
-    valorBase,
-    correcao: valorCorrigido - valorBase,
+    valorBase: parcela.valor_base,
+    correcao: valorCorrigido - parcela.valor_base,
     valorCorrigido,
-    estimado: !existeIndice && mesesCarrego > 0,
-    taxaUsada,
+    estimado: cadeia.some((c) => c.estimado),
     mesVenc,
     mesesCarrego,
-    mesReferencia,
+    mesBase,
   }
 }
 
@@ -268,3 +298,14 @@ export const rotuloMes = (mes: string): string => {
   const nomes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
   return `${nomes[(m || 1) - 1]}/${y}`
 }
+
+/** Formata "2027-01" como "jan" (sem ano) — para a cadeia mês a mês */
+export const rotuloMesCurto = (mes: string): string => {
+  const m = Number(mes.split('-')[1])
+  const nomes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+  return nomes[(m || 1) - 1] ?? ''
+}
+
+/** Formata 0.19 como "0,19%" (padrão pt-BR, para exibição do índice) */
+export const rotuloVariacao = (variacao: number): string =>
+  `${variacao.toFixed(2).replace('.', ',')}%`
